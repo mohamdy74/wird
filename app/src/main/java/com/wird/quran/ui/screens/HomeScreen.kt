@@ -56,6 +56,24 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.wird.quran.domain.PrayerTimesCalculator
 import com.wird.quran.domain.WirdCalculator
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.KeyboardType
+import com.wird.quran.domain.SurahSearchEngine
+import kotlinx.coroutines.launch
 import com.wird.quran.ui.theme.EmeraldHeroEnd
 import com.wird.quran.ui.theme.EmeraldHeroStart
 import com.wird.quran.ui.theme.GoldBrushed
@@ -67,6 +85,7 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     viewModel: WirdViewModel,
@@ -84,6 +103,8 @@ fun HomeScreen(
     val quranReady by viewModel.quranReady.collectAsState()
     val isDownloading by viewModel.isDownloadingData.collectAsState()
     val extra = LocalWirdColors.current
+    val scope = rememberCoroutineScope()
+    var showPinSheet by remember { mutableStateOf(false) }
 
     val today = LocalDate.now()
     val todayIso = today.toString()
@@ -242,11 +263,19 @@ fun HomeScreen(
                     text = if (plan.isRestDay) {
                         "الختمة ${(khatmahProgress * 100).toInt()}% • استراحة هادئة بدون تصفير"
                     } else {
-                        "${plan.pagesToday} صفحة اليوم • الختمة ${(khatmahProgress * 100).toInt()}% • فاضل ${plan.daysRemaining} يوم"
+                        "${plan.pagesToday} صفحة (~${plan.estimatedMinutesToday} د) • الختمة ${(khatmahProgress * 100).toInt()}% • ${plan.statusTagAr}"
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = heroMuted
                 )
+
+                plan.perPrayerSuggestionAr?.let { suggestion ->
+                    Text(
+                        text = suggestion,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = GoldBrushed
+                    )
+                }
 
                 plan.gentleMessageAr?.let { msg ->
                     Surface(
@@ -357,6 +386,112 @@ fun HomeScreen(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
+            }
+        }
+
+        // Pinned Surahs & Ayahs on Home Screen
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "مثبّت في الرئيسية",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                TextButton(onClick = { showPinSheet = true }) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("تثبيت سورة أو آية")
+                }
+            }
+            if (prefs.pinnedHomeItems.isEmpty()) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showPinSheet = true },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(Icons.Default.PushPin, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            text = "ثبّت سورة أو آية قريبة من قلبك للوصول ليها فورًا من هنا.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            } else {
+                prefs.pinnedHomeItems.forEach { item ->
+                    val sMeta = viewModel.quranRepository.getSurah(item.surahNumber)
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onStartWird(item.pageNumber) },
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.PushPin,
+                                    contentDescription = null,
+                                    tint = extra.goldAccent,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Column {
+                                    Text(
+                                        text = if (item.type == "AYAH") {
+                                            "سورة ${sMeta?.nameAr ?: item.surahNumber} • آية ${item.ayahNumber ?: 1}"
+                                        } else {
+                                            "سورة ${sMeta?.nameAr ?: item.surahNumber}"
+                                        },
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = if (item.type == "AYAH" && item.labelAr.isNotBlank()) {
+                                            item.labelAr
+                                        } else {
+                                            "صفحة ${item.pageNumber} • ${sMeta?.ayahCount ?: ""} آية"
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = { viewModel.unpinHomeItem(item.id) },
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = "إزالة التثبيت",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -545,6 +680,127 @@ fun HomeScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+    }
+
+    if (showPinSheet) {
+        var pinModeIsAyah by remember { mutableStateOf(false) }
+        var surahQuery by remember { mutableStateOf("") }
+        var selectedSurahForAyah by remember { mutableStateOf(viewModel.surahs.firstOrNull()) }
+        var ayahNumText by remember { mutableStateOf("1") }
+
+        val matchedSurahs = remember(surahQuery) {
+            if (surahQuery.isBlank()) viewModel.surahs else SurahSearchEngine.search(viewModel.surahs, surahQuery)
+        }
+
+        ModalBottomSheet(onDismissRequest = { showPinSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("تثبيت على الشاشة الرئيسية", style = MaterialTheme.typography.titleLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = !pinModeIsAyah,
+                        onClick = { pinModeIsAyah = false },
+                        label = { Text("تثبيت سورة") }
+                    )
+                    FilterChip(
+                        selected = pinModeIsAyah,
+                        onClick = { pinModeIsAyah = true },
+                        label = { Text("تثبيت آية") }
+                    )
+                }
+
+                OutlinedTextField(
+                    value = surahQuery,
+                    onValueChange = { surahQuery = it },
+                    placeholder = { Text("ابحث عن السورة (مثال: الكهف، يس، 18)...") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (pinModeIsAyah) {
+                    val chosen = selectedSurahForAyah ?: matchedSurahs.firstOrNull()
+                    if (chosen != null) {
+                        Text(
+                            "السورة المختارة: سورة ${chosen.nameAr} (عدد الآيات: ${chosen.ayahCount})",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        OutlinedTextField(
+                            value = ayahNumText,
+                            onValueChange = { ayahNumText = it.filter(Char::isDigit) },
+                            label = { Text("رقم الآية (1 إلى ${chosen.ayahCount})") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Button(
+                            onClick = {
+                                val aNum = (ayahNumText.toIntOrNull() ?: 1).coerceIn(1, chosen.ayahCount)
+                                scope.launch {
+                                    val ayahs = viewModel.quranRepository.getAyahsForSurah(chosen.number)
+                                    val matched = ayahs.firstOrNull { it.ayahNumber == aNum }
+                                    viewModel.pinAyahToHome(
+                                        surahNumber = chosen.number,
+                                        ayahNumber = aNum,
+                                        pageNumber = matched?.pageNumber ?: chosen.startPage,
+                                        snippet = matched?.textUthmani ?: ""
+                                    )
+                                }
+                                showPinSheet = false
+                            },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        ) {
+                            Text("تثبيت الآية")
+                        }
+                    }
+                }
+
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(matchedSurahs.take(20), key = { it.number }) { s ->
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    if (pinModeIsAyah) {
+                                        selectedSurahForAyah = s
+                                    } else {
+                                        viewModel.pinSurahToHome(s)
+                                        showPinSheet = false
+                                    }
+                                },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (pinModeIsAyah && selectedSurahForAyah?.number == s.number) {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surface
+                                }
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("${s.number}. سورة ${s.nameAr}", style = MaterialTheme.typography.titleMedium)
+                                Text("ص ${s.startPage}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
             }
         }
     }

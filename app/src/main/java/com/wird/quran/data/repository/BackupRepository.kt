@@ -38,6 +38,11 @@ class BackupRepository(
             khatmahStartDateIso = state.khatmahStartDateIso,
             khatmahTargetDays = state.khatmahTargetDays,
             khatmahCurrentPage = state.khatmahCurrentPage,
+            khatmahDivisionMode = state.khatmahDivisionMode,
+            khatmahPacingStrategy = state.khatmahPacingStrategy,
+            splitAcrossPrayers = state.splitAcrossPrayers,
+            maxDailyPagesCap = state.maxDailyPagesCap,
+            pinnedHomeItems = state.pinnedHomeItems,
             totalKhatmahsCompleted = state.totalKhatmahsCompleted,
             ribbonPage = state.ribbonPage,
             ribbonSurah = state.ribbonSurah,
@@ -65,8 +70,15 @@ class BackupRepository(
                 startDateIso = p.khatmahStartDateIso,
                 targetDays = p.khatmahTargetDays,
                 dailyPages = p.dailyPagesTarget,
-                currentPage = p.khatmahCurrentPage
+                currentPage = p.khatmahCurrentPage,
+                divisionMode = p.khatmahDivisionMode,
+                pacingStrategy = p.khatmahPacingStrategy,
+                splitAcrossPrayers = p.splitAcrossPrayers,
+                maxDailyPagesCap = p.maxDailyPagesCap
             )
+            if (p.pinnedHomeItems.isNotEmpty()) {
+                prefs.setPinnedHomeItems(p.pinnedHomeItems)
+            }
             prefs.setGoldenRibbon(p.ribbonPage, p.ribbonSurah, p.ribbonAyah)
             prefs.setDualWirdReview(p.reviewEnabled, p.reviewStartPage, p.reviewPagesTarget)
             if (p.totalListeningMinutes > 0) {

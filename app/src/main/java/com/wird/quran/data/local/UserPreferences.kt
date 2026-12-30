@@ -13,10 +13,15 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.wird.quran.data.model.CalcMethodOption
 import com.wird.quran.data.model.MadhabOption
 import com.wird.quran.data.model.MushafRenderMode
+import com.wird.quran.data.model.PinnedHomeItem
 import com.wird.quran.data.model.ReadingTheme
 import com.wird.quran.data.model.Reciter
+import com.wird.quran.domain.KhatmahPacingStrategy
+import com.wird.quran.domain.WirdDivisionMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.time.LocalDate
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "wird_prefs")
@@ -37,6 +42,10 @@ data class UserPrefsState(
     val khatmahStartDateIso: String = LocalDate.now().toString(),
     val khatmahTargetDays: Int = 30,
     val khatmahCurrentPage: Int = 1,
+    val khatmahDivisionMode: String = WirdDivisionMode.BY_PAGES.name,
+    val khatmahPacingStrategy: String = KhatmahPacingStrategy.EVEN.name,
+    val splitAcrossPrayers: Boolean = false,
+    val maxDailyPagesCap: Int = 40,
     val totalKhatmahsCompleted: Int = 0,
     val restDayDateIso: String = "",
     val reviewEnabled: Boolean = false,
@@ -48,6 +57,7 @@ data class UserPrefsState(
     val reminderMinute: Int = 30,
     val gentleEveningReminder: Boolean = true,
     val selectedReciter: Reciter = Reciter.HUSARY,
+    val pinnedHomeItems: List<PinnedHomeItem> = emptyList(),
     val selectedCityId: String = "cairo",
     val useCustomCoords: Boolean = false,
     val customLat: Double = 30.0444,
@@ -66,6 +76,8 @@ data class UserPrefsState(
 )
 
 class UserPreferences(private val context: Context) {
+    private val json = Json { ignoreUnknownKeys = true }
+
     private object Keys {
         val LAST_PAGE = intPreferencesKey("last_read_page")
         val THEME = stringPreferencesKey("reading_theme")
@@ -82,6 +94,10 @@ class UserPreferences(private val context: Context) {
         val KHATMAH_START = stringPreferencesKey("khatmah_start_date")
         val KHATMAH_DAYS = intPreferencesKey("khatmah_target_days")
         val KHATMAH_PAGE = intPreferencesKey("khatmah_current_page")
+        val KHATMAH_DIVISION_MODE = stringPreferencesKey("khatmah_division_mode")
+        val KHATMAH_PACING = stringPreferencesKey("khatmah_pacing_strategy")
+        val SPLIT_PRAYERS = booleanPreferencesKey("split_across_prayers")
+        val MAX_DAILY_CAP = intPreferencesKey("max_daily_pages_cap")
         val TOTAL_KHATMAHS = intPreferencesKey("total_khatmahs")
         val REST_DAY = stringPreferencesKey("rest_day_date_iso")
         val REVIEW_ENABLED = booleanPreferencesKey("review_enabled")
@@ -93,6 +109,7 @@ class UserPreferences(private val context: Context) {
         val REMINDER_MIN = intPreferencesKey("reminder_minute")
         val EVENING_REMINDER = booleanPreferencesKey("evening_reminder")
         val RECITER = stringPreferencesKey("selected_reciter")
+        val PINNED_ITEMS = stringPreferencesKey("pinned_home_items_json")
         val CITY_ID = stringPreferencesKey("selected_city_id")
         val USE_GPS = booleanPreferencesKey("use_custom_coords")
         val CUSTOM_LAT = doublePreferencesKey("custom_lat")
@@ -111,6 +128,10 @@ class UserPreferences(private val context: Context) {
     }
 
     val prefsFlow: Flow<UserPrefsState> = context.dataStore.data.map { p ->
+        val pinnedList = p[Keys.PINNED_ITEMS]?.let { raw ->
+            runCatching { json.decodeFromString<List<PinnedHomeItem>>(raw) }.getOrNull()
+        } ?: emptyList()
+
         UserPrefsState(
             lastReadPage = (p[Keys.LAST_PAGE] ?: 1).coerceIn(1, 604),
             readingTheme = p[Keys.THEME]?.let { runCatching { ReadingTheme.valueOf(it) }.getOrNull() } ?: ReadingTheme.LIGHT,
@@ -127,6 +148,10 @@ class UserPreferences(private val context: Context) {
             khatmahStartDateIso = p[Keys.KHATMAH_START] ?: LocalDate.now().toString(),
             khatmahTargetDays = (p[Keys.KHATMAH_DAYS] ?: 30).coerceIn(1, 365),
             khatmahCurrentPage = (p[Keys.KHATMAH_PAGE] ?: 1).coerceIn(1, 604),
+            khatmahDivisionMode = p[Keys.KHATMAH_DIVISION_MODE] ?: WirdDivisionMode.BY_PAGES.name,
+            khatmahPacingStrategy = p[Keys.KHATMAH_PACING] ?: KhatmahPacingStrategy.EVEN.name,
+            splitAcrossPrayers = p[Keys.SPLIT_PRAYERS] ?: false,
+            maxDailyPagesCap = (p[Keys.MAX_DAILY_CAP] ?: 40).coerceIn(4, 200),
             totalKhatmahsCompleted = p[Keys.TOTAL_KHATMAHS] ?: 0,
             restDayDateIso = p[Keys.REST_DAY] ?: "",
             reviewEnabled = p[Keys.REVIEW_ENABLED] ?: false,
@@ -138,6 +163,7 @@ class UserPreferences(private val context: Context) {
             reminderMinute = p[Keys.REMINDER_MIN] ?: 30,
             gentleEveningReminder = p[Keys.EVENING_REMINDER] ?: true,
             selectedReciter = Reciter.fromId(p[Keys.RECITER] ?: Reciter.HUSARY.id),
+            pinnedHomeItems = pinnedList,
             selectedCityId = p[Keys.CITY_ID] ?: "cairo",
             useCustomCoords = p[Keys.USE_GPS] ?: false,
             customLat = p[Keys.CUSTOM_LAT] ?: 30.0444,
@@ -166,6 +192,12 @@ class UserPreferences(private val context: Context) {
     suspend fun setAutoScrollSpeed(speed: Float) = context.dataStore.edit { it[Keys.AUTO_SCROLL] = speed.coerceIn(0f, 3f) }
     suspend fun setSelectedReciter(reciter: Reciter) = context.dataStore.edit { it[Keys.RECITER] = reciter.id }
 
+    suspend fun setPinnedHomeItems(items: List<PinnedHomeItem>) {
+        context.dataStore.edit {
+            it[Keys.PINNED_ITEMS] = json.encodeToString(items.take(8))
+        }
+    }
+
     suspend fun setGoldenRibbon(page: Int, surah: Int, ayah: Int) = context.dataStore.edit {
         it[Keys.RIBBON_PAGE] = page.coerceIn(1, 604)
         it[Keys.RIBBON_SURAH] = surah.coerceIn(1, 114)
@@ -184,12 +216,25 @@ class UserPreferences(private val context: Context) {
         it[Keys.LISTENING_MINS] = (it[Keys.LISTENING_MINS] ?: 0) + minutes.coerceAtLeast(0)
     }
 
-    suspend fun updateWirdPlan(startDateIso: String, targetDays: Int, dailyPages: Int, currentPage: Int) {
+    suspend fun updateWirdPlan(
+        startDateIso: String,
+        targetDays: Int,
+        dailyPages: Int,
+        currentPage: Int,
+        divisionMode: String = WirdDivisionMode.BY_PAGES.name,
+        pacingStrategy: String = KhatmahPacingStrategy.EVEN.name,
+        splitAcrossPrayers: Boolean = false,
+        maxDailyPagesCap: Int = 40
+    ) {
         context.dataStore.edit {
             it[Keys.KHATMAH_START] = startDateIso
             it[Keys.KHATMAH_DAYS] = targetDays.coerceIn(1, 365)
             it[Keys.DAILY_PAGES] = dailyPages.coerceIn(1, 604)
             it[Keys.KHATMAH_PAGE] = currentPage.coerceIn(1, 604)
+            it[Keys.KHATMAH_DIVISION_MODE] = divisionMode
+            it[Keys.KHATMAH_PACING] = pacingStrategy
+            it[Keys.SPLIT_PRAYERS] = splitAcrossPrayers
+            it[Keys.MAX_DAILY_CAP] = maxDailyPagesCap.coerceIn(4, 200)
         }
     }
 

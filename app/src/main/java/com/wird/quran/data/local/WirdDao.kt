@@ -24,6 +24,9 @@ interface WirdDao {
     @Query("SELECT * FROM ayahs WHERE textNormalized LIKE '%' || :query || '%' ORDER BY globalNumber ASC LIMIT 120")
     suspend fun searchAyahs(query: String): List<AyahEntity>
 
+    @Query("SELECT * FROM ayahs ORDER BY globalNumber ASC")
+    suspend fun getAllAyahs(): List<AyahEntity>
+
     // Tafsir
     @Query("SELECT COUNT(*) FROM tafsir")
     suspend fun countTafsir(): Int

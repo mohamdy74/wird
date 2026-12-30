@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,6 +31,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -43,7 +46,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.wird.quran.domain.KhatmahPacingStrategy
 import com.wird.quran.domain.WirdCalculator
+import com.wird.quran.domain.WirdDivisionMode
 import com.wird.quran.viewmodel.WirdViewModel
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -59,9 +64,24 @@ fun WirdSetupScreen(
     val logs by viewModel.dailyLogs.collectAsState()
     val plan = viewModel.currentWirdPlan(prefs, logs)
 
+    var divisionMode by remember(prefs.khatmahDivisionMode) {
+        mutableStateOf(WirdDivisionMode.fromName(prefs.khatmahDivisionMode))
+    }
+    var pacingStrategy by remember(prefs.khatmahPacingStrategy) {
+        mutableStateOf(KhatmahPacingStrategy.fromName(prefs.khatmahPacingStrategy))
+    }
+    var splitAcrossPrayers by remember(prefs.splitAcrossPrayers) {
+        mutableStateOf(prefs.splitAcrossPrayers)
+    }
+    var maxDailyCapText by remember(prefs.maxDailyPagesCap) {
+        mutableStateOf(prefs.maxDailyPagesCap.toString())
+    }
+
     var dailyPagesText by remember(prefs.dailyPagesTarget) { mutableStateOf(prefs.dailyPagesTarget.toString()) }
     var targetDaysText by remember(prefs.khatmahTargetDays) { mutableStateOf(prefs.khatmahTargetDays.toString()) }
     var startPageText by remember(prefs.khatmahCurrentPage) { mutableStateOf(prefs.khatmahCurrentPage.toString()) }
+    var unitAmountText by remember { mutableStateOf("1") }
+
     var reminderEnabled by remember(prefs.reminderEnabled) { mutableStateOf(prefs.reminderEnabled) }
     var eveningGentle by remember(prefs.gentleEveningReminder) { mutableStateOf(prefs.gentleEveningReminder) }
 
@@ -69,8 +89,15 @@ fun WirdSetupScreen(
     var reviewStartText by remember(prefs.reviewStartPage) { mutableStateOf(prefs.reviewStartPage.toString()) }
     var reviewPagesText by remember(prefs.reviewPagesTarget) { mutableStateOf(prefs.reviewPagesTarget.toString()) }
 
-    val quickSuggestions = listOf(4, 10, 20, 40)
+    val quickPresets = listOf(
+        "ختمة ١٠ أيام" to 61,
+        "ختمة ١٥ يوم" to 40,
+        "جزء يوميًا (٣٠ يوم)" to 20,
+        "حزب يوميًا (٦٠ يوم)" to 10,
+        "ربعين يوميًا" to 5
+    )
     val estDateText = plan.estimatedFinishDate.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ar")))
+    val previewDailyPages = dailyPagesText.toIntOrNull()?.coerceIn(1, 604) ?: prefs.dailyPagesTarget
 
     Scaffold(
         topBar = {
@@ -92,19 +119,43 @@ fun WirdSetupScreen(
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Realistic finish date & Rest/Travel Day Card
+            // Smart Status & Realistic Finish Date Card
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("موعد الإنهاء الواقعي: $estDateText", style = MaterialTheme.typography.titleMedium)
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("موعد الإنهاء الواقعي: $estDateText", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        Surface(
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(
+                                text = plan.statusTagAr,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
                     Text(
-                        "محسوب بناءً على معدل قراءتك الفعلي من السجل المحلي أو خطتك اليومية الحالية.",
+                        "وقت القراءة المتوقع يوميًا: ~${plan.estimatedMinutesToday} دقيقة • المتبقي: ${plan.pagesRemainingInKhatmah} صفحة",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (splitAcrossPrayers) {
+                        Text(
+                            "التقسيم المقترح: ${WirdCalculator.prayerSplitSuggestion(previewDailyPages)}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -119,55 +170,169 @@ fun WirdSetupScreen(
                 }
             }
 
-            Text("اختيار سريع لعدد الصفحات يوميًا", style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                quickSuggestions.forEach { count ->
-                    FilterChip(
-                        selected = dailyPagesText == count.toString(),
-                        onClick = {
-                            dailyPagesText = count.toString()
-                            targetDaysText = WirdCalculator.suggestedDailyDays(count).toString()
-                        },
-                        label = { Text("$count ص") }
-                    )
+            // Smart Division Mode Selector
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("طريقة تقسيم الختمة", style = MaterialTheme.typography.titleMedium)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(WirdDivisionMode.entries) { mode ->
+                        FilterChip(
+                            selected = divisionMode == mode,
+                            onClick = {
+                                divisionMode = mode
+                                val amt = unitAmountText.toIntOrNull()?.coerceAtLeast(1) ?: 1
+                                val calcDaily = WirdCalculator.dailyPagesForUnit(mode, amt)
+                                if (mode != WirdDivisionMode.BY_PAGES && mode != WirdDivisionMode.BY_DAYS) {
+                                    dailyPagesText = calcDaily.toString()
+                                    targetDaysText = WirdCalculator.suggestedDailyDays(calcDaily).toString()
+                                }
+                            },
+                            label = { Text(mode.labelAr) }
+                        )
+                    }
                 }
             }
 
-            OutlinedTextField(
-                value = dailyPagesText,
-                onValueChange = { dailyPagesText = it.filter(Char::isDigit) },
-                label = { Text("عدد صفحات الورد اليومي (إدخال حر)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth()
-            )
+            if (divisionMode == WirdDivisionMode.BY_RUB || divisionMode == WirdDivisionMode.BY_HIZB || divisionMode == WirdDivisionMode.BY_JUZ) {
+                val unitLabel = when (divisionMode) {
+                    WirdDivisionMode.BY_RUB -> "عدد الأرباع يوميًا"
+                    WirdDivisionMode.BY_HIZB -> "عدد الأحزاب يوميًا"
+                    else -> "عدد الأجزاء يوميًا"
+                }
+                OutlinedTextField(
+                    value = unitAmountText,
+                    onValueChange = { raw ->
+                        unitAmountText = raw.filter(Char::isDigit)
+                        val amt = unitAmountText.toIntOrNull()?.coerceAtLeast(1) ?: return@OutlinedTextField
+                        val daily = WirdCalculator.dailyPagesForUnit(divisionMode, amt)
+                        dailyPagesText = daily.toString()
+                        targetDaysText = WirdCalculator.suggestedDailyDays(daily).toString()
+                    },
+                    label = { Text(unitLabel) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
 
-            OutlinedTextField(
-                value = targetDaysText,
-                onValueChange = { targetDaysText = it.filter(Char::isDigit) },
-                label = { Text("هدف الختمة (عدد الأيام)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth()
-            )
+            // Quick Smart Presets
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("خطط سريعة جاهزة", style = MaterialTheme.typography.titleMedium)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(quickPresets) { (label, pages) ->
+                        FilterChip(
+                            selected = dailyPagesText == pages.toString(),
+                            onClick = {
+                                dailyPagesText = pages.toString()
+                                targetDaysText = WirdCalculator.suggestedDailyDays(pages).toString()
+                                divisionMode = WirdDivisionMode.BY_PAGES
+                            },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+            }
 
-            OutlinedTextField(
-                value = startPageText,
-                onValueChange = { startPageText = it.filter(Char::isDigit) },
-                label = { Text("صفحة البداية الحالية (١ إلى ٦٠٤)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = dailyPagesText,
+                    onValueChange = { raw ->
+                        dailyPagesText = raw.filter(Char::isDigit)
+                        val d = dailyPagesText.toIntOrNull()?.coerceIn(1, 604)
+                        if (d != null) targetDaysText = WirdCalculator.suggestedDailyDays(d).toString()
+                    },
+                    label = { Text("صفحات يوميًا") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = targetDaysText,
+                    onValueChange = { raw ->
+                        targetDaysText = raw.filter(Char::isDigit)
+                        val days = targetDaysText.toIntOrNull()?.coerceIn(1, 365)
+                        if (days != null && divisionMode == WirdDivisionMode.BY_DAYS) {
+                            dailyPagesText = WirdCalculator.dailyPagesForUnit(WirdDivisionMode.BY_DAYS, days).toString()
+                        }
+                    },
+                    label = { Text("أيام الختمة") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = startPageText,
+                    onValueChange = { startPageText = it.filter(Char::isDigit) },
+                    label = { Text("صفحة البداية (١-٦٠٤)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = maxDailyCapText,
+                    onValueChange = { maxDailyCapText = it.filter(Char::isDigit) },
+                    label = { Text("سقف التعويض اليومي") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            // Smart Pacing & Prayer Split Options
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth()
-            )
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("خيارات ذكية لوتيرة القراءة", style = MaterialTheme.typography.titleMedium)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(KhatmahPacingStrategy.entries) { strategy ->
+                            FilterChip(
+                                selected = pacingStrategy == strategy,
+                                onClick = { pacingStrategy = strategy },
+                                label = { Text(strategy.labelAr) }
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("تقسيم الورد على الصلوات الخمس", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "يعرض اقتراحًا خفيفًا بعد كل صلاة في الرئيسية.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = splitAcrossPrayers,
+                            onCheckedChange = { splitAcrossPrayers = it }
+                        )
+                    }
+                }
+            }
 
             Button(
                 onClick = {
                     val daily = dailyPagesText.toIntOrNull()?.coerceIn(1, 604) ?: 20
                     val days = targetDaysText.toIntOrNull()?.coerceIn(1, 365) ?: 30
                     val page = startPageText.toIntOrNull()?.coerceIn(1, 604) ?: 1
-                    viewModel.saveWirdPlan(daily, days, page)
+                    val cap = maxDailyCapText.toIntOrNull()?.coerceIn(4, 200) ?: 40
+                    viewModel.saveWirdPlan(
+                        dailyPages = daily,
+                        targetDays = days,
+                        startPage = page,
+                        divisionMode = divisionMode.name,
+                        pacingStrategy = pacingStrategy.name,
+                        splitAcrossPrayers = splitAcrossPrayers,
+                        maxDailyPagesCap = cap
+                    )
                 },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 shape = RoundedCornerShape(14.dp)
             ) {
-                Text("حفظ خطة الختمة")
+                Text("حفظ خطة الختمة الذكية")
             }
 
             // Dual Wird — Independent Review Wird
@@ -302,7 +467,7 @@ fun WirdSetupScreen(
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "لو فاتك يوم، يعيد التطبيق توزيع الصفحات المتبقية بهدوء على الأيام اللي فاضلة من غير تصفير أو لوم.",
+                        "لو فاتك يوم، يعيد التطبيق توزيع الصفحات المتبقية بهدوء مع احترام سقف التعويض اليومي من غير تصفير أو لوم.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

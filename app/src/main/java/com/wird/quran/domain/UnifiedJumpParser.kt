@@ -7,17 +7,17 @@ sealed class UnifiedJumpTarget {
 }
 
 /**
- * Parses a single unified jump/search box supporting:
- * - Page number: "293", "ص 293", "صفحة 293"
- * - Surah:Ayah: "18:10" or "2:255"
- * - Arabic text search (no diacritics required)
+ * Parses a single unified jump/search box supporting both Western and Eastern Arabic digits:
+ * - Page number: "293", "ص 293", "ص ٢٩٣", "صفحة 293"
+ * - Surah:Ayah: "18:10", "١٨:١٠", or "2:255"
+ * - Arabic text / Surah search (no diacritics required)
  */
 object UnifiedJumpParser {
     private val PAGE_REGEX = Regex("^(?:ص|صفحة|صفحه|p)?\\s*(\\d{1,3})$", RegexOption.IGNORE_CASE)
     private val SURAH_AYAH_REGEX = Regex("^(\\d{1,3})\\s*[:\\-/]\\s*(\\d{1,3})$")
 
     fun parse(rawInput: String): UnifiedJumpTarget {
-        val trimmed = rawInput.trim()
+        val trimmed = SurahSearchEngine.normalizeDigits(rawInput).trim()
         SURAH_AYAH_REGEX.matchEntire(trimmed)?.let { m ->
             val surah = m.groupValues[1].toIntOrNull()
             val ayah = m.groupValues[2].toIntOrNull()

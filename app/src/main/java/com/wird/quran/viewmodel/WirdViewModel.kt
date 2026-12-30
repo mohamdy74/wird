@@ -19,6 +19,7 @@ import com.wird.quran.data.model.CityInfo
 import com.wird.quran.data.model.JuzMeta
 import com.wird.quran.data.model.MadhabOption
 import com.wird.quran.data.model.MushafRenderMode
+import com.wird.quran.data.model.PinnedHomeItem
 import com.wird.quran.data.model.ReadingTheme
 import com.wird.quran.data.model.Reciter
 import com.wird.quran.data.model.SurahMeta
@@ -32,11 +33,15 @@ import com.wird.quran.data.repository.MushafImageRepository
 import com.wird.quran.data.repository.QuranRepository
 import com.wird.quran.domain.DayPrayerTimes
 import com.wird.quran.domain.DynamicAdhkarWindow
+import com.wird.quran.domain.KhatmahPacingStrategy
 import com.wird.quran.domain.PrayerTimesCalculator
 import com.wird.quran.domain.QiblaCalculator
+import com.wird.quran.domain.QuranSearchMode
+import com.wird.quran.domain.QuranSearchSummary
 import com.wird.quran.domain.UnifiedJumpParser
 import com.wird.quran.domain.UnifiedJumpTarget
 import com.wird.quran.domain.WirdCalculator
+import com.wird.quran.domain.WirdDivisionMode
 import com.wird.quran.domain.WirdTodayPlan
 import com.wird.quran.notifications.AdhanScheduler
 import com.wird.quran.notifications.WirdReminderWorker
@@ -104,11 +109,23 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
     private val _searchResults = MutableStateFlow<List<AyahEntity>>(emptyList())
     val searchResults: StateFlow<List<AyahEntity>> = _searchResults.asStateFlow()
 
+    private val _searchSummary = MutableStateFlow(QuranSearchSummary())
+    val searchSummary: StateFlow<QuranSearchSummary> = _searchSummary.asStateFlow()
+
+    private val _recentSearches = MutableStateFlow<List<String>>(emptyList())
+    val recentSearches: StateFlow<List<String>> = _recentSearches.asStateFlow()
+
     private val _currentTafsir = MutableStateFlow<TafsirEntity?>(null)
     val currentTafsir: StateFlow<TafsirEntity?> = _currentTafsir.asStateFlow()
 
     private val _audioDownloadProgress = MutableStateFlow<Pair<Int, Int>?>(null)
     val audioDownloadProgress: StateFlow<Pair<Int, Int>?> = _audioDownloadProgress.asStateFlow()
+
+    private val _downloadingSurahNumber = MutableStateFlow<Int?>(null)
+    val downloadingSurahNumber: StateFlow<Int?> = _downloadingSurahNumber.asStateFlow()
+
+    @Volatile
+    private var cancelAudioDownloadRequested: Boolean = false
 
     private val _adhkarProgress = MutableStateFlow<Map<String, Int>>(emptyMap())
     val adhkarProgress: StateFlow<Map<String, Int>> = _adhkarProgress.asStateFlow()
@@ -125,6 +142,11 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         },
         onListeningMinuteCompleted = {
             viewModelScope.launch { prefs.addListeningMinutes(1) }
+        },
+        onSurahCompleted = { finishedSurah ->
+            if (finishedSurah in 1..113) {
+                playSurah(finishedSurah + 1, 1)
+            }
         }
     )
     val audioState: StateFlow<AudioUiState> = audioController.state
@@ -153,7 +175,10 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
             startDateIso = state.khatmahStartDateIso,
             targetDays = state.khatmahTargetDays,
             restDayDateIso = state.restDayDateIso,
-            actualAvgPagesPerDay = avgPages
+            actualAvgPagesPerDay = avgPages,
+            pacingStrategy = KhatmahPacingStrategy.fromName(state.khatmahPacingStrategy),
+            splitAcrossPrayers = state.splitAcrossPrayers,
+            maxDailyPagesCap = state.maxDailyPagesCap
         )
     }
 
@@ -231,6 +256,19 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun redownloadMushafPage(pageNumber: Int, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val res = mushafImageRepository.downloadSinglePage(pageNumber)
+            _mushafImagesCount.value = mushafImageRepository.countDownloadedPages()
+            _statusMessage.value = if (res.isSuccess) {
+                "تم إعادة تحميل صفحة $pageNumber بنجاح."
+            } else {
+                "تعذّر إعادة تحميل صفحة $pageNumber — تأكد من الإنترنت."
+            }
+            onDone(res.isSuccess)
+        }
+    }
+
     fun deleteMadinahMushafImages() {
         viewModelScope.launch {
             mushafImageRepository.deleteAllPages()
@@ -299,15 +337,78 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun saveWirdPlan(dailyPages: Int, targetDays: Int, startPage: Int) {
+    fun pinSurahToHome(surah: SurahMeta) {
+        viewModelScope.launch {
+            val id = "surah_${surah.number}"
+            val current = prefsState.value.pinnedHomeItems
+            if (current.any { it.id == id }) {
+                _statusMessage.value = "سورة ${surah.nameAr} مثبتة بالفعل في الرئيسية."
+                return@launch
+            }
+            val item = PinnedHomeItem(
+                id = id,
+                type = "SURAH",
+                surahNumber = surah.number,
+                ayahNumber = null,
+                pageNumber = surah.startPage,
+                labelAr = "سورة ${surah.nameAr}"
+            )
+            prefs.setPinnedHomeItems(listOf(item) + current)
+            _statusMessage.value = "تم تثبيت سورة ${surah.nameAr} على الشاشة الرئيسية."
+        }
+    }
+
+    fun pinAyahToHome(surahNumber: Int, ayahNumber: Int, pageNumber: Int, snippet: String = "") {
+        viewModelScope.launch {
+            val id = "ayah_${surahNumber}_${ayahNumber}"
+            val current = prefsState.value.pinnedHomeItems
+            if (current.any { it.id == id }) {
+                _statusMessage.value = "الآية مثبتة بالفعل في الرئيسية."
+                return@launch
+            }
+            val sName = quranRepository.getSurah(surahNumber)?.nameAr ?: ""
+            val cleanSnippet = snippet.trim().take(70)
+            val item = PinnedHomeItem(
+                id = id,
+                type = "AYAH",
+                surahNumber = surahNumber,
+                ayahNumber = ayahNumber,
+                pageNumber = pageNumber,
+                labelAr = cleanSnippet.ifBlank { "سورة $sName — آية $ayahNumber" }
+            )
+            prefs.setPinnedHomeItems(listOf(item) + current)
+            _statusMessage.value = "تم تثبيت آية $ayahNumber من سورة $sName على الرئيسية."
+        }
+    }
+
+    fun unpinHomeItem(id: String) {
+        viewModelScope.launch {
+            val next = prefsState.value.pinnedHomeItems.filterNot { it.id == id }
+            prefs.setPinnedHomeItems(next)
+        }
+    }
+
+    fun saveWirdPlan(
+        dailyPages: Int,
+        targetDays: Int,
+        startPage: Int,
+        divisionMode: String = WirdDivisionMode.BY_PAGES.name,
+        pacingStrategy: String = KhatmahPacingStrategy.EVEN.name,
+        splitAcrossPrayers: Boolean = false,
+        maxDailyPagesCap: Int = 40
+    ) {
         viewModelScope.launch {
             prefs.updateWirdPlan(
                 startDateIso = LocalDate.now().toString(),
                 targetDays = targetDays,
                 dailyPages = dailyPages,
-                currentPage = startPage
+                currentPage = startPage,
+                divisionMode = divisionMode,
+                pacingStrategy = pacingStrategy,
+                splitAcrossPrayers = splitAcrossPrayers,
+                maxDailyPagesCap = maxDailyPagesCap
             )
-            _statusMessage.value = "تم تحديث خطة الورد والختمة."
+            _statusMessage.value = "تم تحديث خطة الورد والختمة الذكية."
         }
     }
 
@@ -352,7 +453,32 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun search(query: String) {
-        viewModelScope.launch { _searchResults.value = quranRepository.searchAyahs(query) }
+        searchAdvanced(query)
+    }
+
+    fun searchAdvanced(
+        query: String,
+        mode: QuranSearchMode = QuranSearchMode.SMART,
+        revelationFilter: String? = null,
+        juzFilter: Int? = null,
+        surahFilter: Int? = null
+    ) {
+        viewModelScope.launch {
+            val summary = quranRepository.searchAyahsAdvanced(
+                rawQuery = query,
+                mode = mode,
+                revelationFilter = revelationFilter,
+                juzFilter = juzFilter,
+                surahFilter = surahFilter
+            )
+            _searchSummary.value = summary
+            _searchResults.value = summary.results
+            val trimmed = query.trim()
+            if (trimmed.length >= 2 && summary.totalMatchingAyahs > 0) {
+                val next = (listOf(trimmed) + _recentSearches.value.filterNot { it == trimmed }).take(6)
+                _recentSearches.value = next
+            }
+        }
     }
 
     fun loadTafsir(surahNumber: Int, ayahNumber: Int) {
@@ -368,7 +494,11 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
     fun setMushafBrightness(value: Float) = viewModelScope.launch { prefs.setMushafBrightness(value) }
     fun setVolumeKeysTurnPage(enabled: Boolean) = viewModelScope.launch { prefs.setVolumeKeysTurnPage(enabled) }
     fun setAutoScrollSpeed(speed: Float) = viewModelScope.launch { prefs.setAutoScrollSpeed(speed) }
-    fun setReciter(reciter: Reciter) = viewModelScope.launch { prefs.setSelectedReciter(reciter) }
+
+    fun setReciter(reciter: Reciter) {
+        viewModelScope.launch { prefs.setSelectedReciter(reciter) }
+        audioController.switchReciter(reciter)
+    }
 
     fun playSurah(surahNumber: Int, startAyah: Int = 1) {
         viewModelScope.launch {
@@ -384,18 +514,31 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun downloadSurahOffline(surah: SurahMeta, reciter: Reciter) {
+        if (_downloadingSurahNumber.value != null) return
+        cancelAudioDownloadRequested = false
         viewModelScope.launch {
+            _downloadingSurahNumber.value = surah.number
             _audioDownloadProgress.value = 0 to surah.ayahCount
-            val res = audioRepository.downloadSurahOffline(reciter, surah.number, surah.ayahCount) { done, total ->
+            val res = audioRepository.downloadSurahOffline(
+                reciter = reciter,
+                surahNumber = surah.number,
+                ayahCount = surah.ayahCount,
+                isCancelled = { cancelAudioDownloadRequested }
+            ) { done, total ->
                 _audioDownloadProgress.value = done to total
             }
             _audioDownloadProgress.value = null
-            _statusMessage.value = if (res.isSuccess) {
-                "تم تحميل سورة ${surah.nameAr} بصوت ${reciter.shortNameAr} أوفلاين."
-            } else {
-                "توقف تحميل سورة ${surah.nameAr} — اضغط مجددًا للاستكمال من آخر آية."
+            _downloadingSurahNumber.value = null
+            _statusMessage.value = when {
+                res.isSuccess -> "تم تحميل سورة ${surah.nameAr} بصوت ${reciter.shortNameAr} أوفلاين."
+                cancelAudioDownloadRequested -> "تم إيقاف تحميل سورة ${surah.nameAr} — يمكنك الاستكمال لاحقًا."
+                else -> "توقف تحميل سورة ${surah.nameAr} — اضغط مجددًا للاستكمال من آخر آية."
             }
         }
+    }
+
+    fun cancelAudioDownload() {
+        cancelAudioDownloadRequested = true
     }
 
     fun deleteDownloadedSurah(item: DownloadedAudioEntity) {
@@ -474,7 +617,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
-
 
     fun checkForAppUpdate(manual: Boolean = true) {
         if (_updateState.value is UpdateUiState.Downloading) return

@@ -9,6 +9,9 @@ import com.wird.quran.data.model.JuzMeta
 import com.wird.quran.data.model.SurahMeta
 import com.wird.quran.data.remote.OpenDataClient
 import com.wird.quran.domain.ArabicTextNormalizer
+import com.wird.quran.domain.QuranSearchEngine
+import com.wird.quran.domain.QuranSearchMode
+import com.wird.quran.domain.QuranSearchSummary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -22,6 +25,8 @@ class QuranRepository(
     private val dao: WirdDao
 ) {
     private val json = Json { ignoreUnknownKeys = true }
+    @Volatile private var cachedAllAyahs: List<AyahEntity>? = null
+    private val surahMetaMap: Map<Int, SurahMeta> by lazy { surahs.associateBy { it.number } }
 
     val surahs: List<SurahMeta> by lazy {
         val raw = context.assets.open("surah_meta.json").bufferedReader().use { it.readText() }
@@ -64,10 +69,32 @@ class QuranRepository(
         dao.getAyahsForSurah(surahNumber)
     }
 
-    suspend fun searchAyahs(rawQuery: String): List<AyahEntity> = withContext(Dispatchers.IO) {
-        val norm = ArabicTextNormalizer.normalize(rawQuery)
-        if (norm.length < 2) return@withContext emptyList()
-        dao.searchAyahs(norm)
+    suspend fun getAllAyahsCached(): List<AyahEntity> = withContext(Dispatchers.IO) {
+        cachedAllAyahs?.takeIf { it.isNotEmpty() } ?: dao.getAllAyahs().also {
+            if (it.isNotEmpty()) cachedAllAyahs = it
+        }
+    }
+
+    suspend fun searchAyahs(rawQuery: String): List<AyahEntity> =
+        searchAyahsAdvanced(rawQuery).results
+
+    suspend fun searchAyahsAdvanced(
+        rawQuery: String,
+        mode: QuranSearchMode = QuranSearchMode.SMART,
+        revelationFilter: String? = null,
+        juzFilter: Int? = null,
+        surahFilter: Int? = null
+    ): QuranSearchSummary = withContext(Dispatchers.IO) {
+        val all = getAllAyahsCached()
+        QuranSearchEngine.search(
+            allAyahs = all,
+            surahMetaByNumber = surahMetaMap,
+            rawQuery = rawQuery,
+            mode = mode,
+            revelationFilter = revelationFilter,
+            juzFilter = juzFilter,
+            surahFilter = surahFilter
+        )
     }
 
     suspend fun getTafsir(surahNumber: Int, ayahNumber: Int): TafsirEntity? =
@@ -106,6 +133,7 @@ class QuranRepository(
             }
             require(entities.size == 6236) { "Unexpected ayah count: ${entities.size}" }
             dao.insertAyahs(entities)
+            cachedAllAyahs = entities
             entities.size
         }
     }

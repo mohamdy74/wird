@@ -14,7 +14,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +39,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.NavigateBefore
 import androidx.compose.material.icons.automirrored.filled.NavigateNext
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.BrightnessMedium
 import androidx.compose.material.icons.filled.Download
@@ -102,9 +105,10 @@ import kotlinx.coroutines.withContext
  * Two-finger-only pinch-to-zoom modifier so single-finger horizontal swipes
  * always pass straight through to HorizontalPager without getting swallowed.
  */
-private fun Modifier.twoFingerZoomOnly(
-    onZoomChange: (Float) -> Unit
-): Modifier = pointerInput(Unit) {
+private fun Modifier.twoFingerZoomAndPan(
+    isZoomed: Boolean,
+    onTransform: (zoomFactor: Float, panDelta: Offset) -> Unit
+): Modifier = pointerInput(isZoomed) {
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false)
         do {
@@ -112,8 +116,15 @@ private fun Modifier.twoFingerZoomOnly(
             val pressedCount = event.changes.count { it.pressed }
             if (pressedCount >= 2) {
                 val zoomFactor = event.calculateZoom()
-                if (zoomFactor != 1f) {
-                    onZoomChange(zoomFactor)
+                val pan = event.calculatePan()
+                if (zoomFactor != 1f || pan != Offset.Zero) {
+                    onTransform(zoomFactor, pan)
+                    event.changes.forEach { it.consume() }
+                }
+            } else if (isZoomed && pressedCount == 1) {
+                val pan = event.calculatePan()
+                if (pan != Offset.Zero) {
+                    onTransform(1f, pan)
                     event.changes.forEach { it.consume() }
                 }
             }
@@ -210,8 +221,12 @@ fun MushafScreen(
     }
 
     // Auto-save last read page & track wird progress
-    LaunchedEffect(pagerState.currentPage) {
-        viewModel.onPageRead(pagerState.currentPage + 1)
+    LaunchedEffect(pagerState.currentPage, prefs.mushafRenderMode) {
+        val current = pagerState.currentPage + 1
+        viewModel.onPageRead(current)
+        if (prefs.mushafRenderMode == MushafRenderMode.IMAGES_MADINAH) {
+            viewModel.mushafImageRepository.preloadAdjacentPages(current)
+        }
     }
 
     // Auto page-flip with audio playback
@@ -228,6 +243,7 @@ fun MushafScreen(
     var bookmarkNote by remember { mutableStateOf("") }
     var showBookmarkDialog by remember { mutableStateOf(false) }
     var showControlsSheet by remember { mutableStateOf(false) }
+    var showPageTextSheet by remember { mutableStateOf(false) }
 
     val pageNumber = pagerState.currentPage + 1
     val surah = viewModel.quranRepository.getSurahForPage(pageNumber)
@@ -315,23 +331,23 @@ fun MushafScreen(
             ) { pageIndex ->
                 val pNum = pageIndex + 1
                 var zoom by remember(pNum) { mutableFloatStateOf(1f) }
-                val hasPageImage = prefs.mushafRenderMode == MushafRenderMode.IMAGES_MADINAH &&
-                    viewModel.mushafImageRepository.hasPageImage(pNum)
+                var panX by remember(pNum) { mutableFloatStateOf(0f) }
+                var panY by remember(pNum) { mutableFloatStateOf(0f) }
+                var reloadKey by remember(pNum) { mutableStateOf(0) }
+                val inImageMode = prefs.mushafRenderMode == MushafRenderMode.IMAGES_MADINAH
 
-                if (hasPageImage) {
-                    var bitmap by remember(pNum) { mutableStateOf<Bitmap?>(null) }
-                    var loadingImg by remember(pNum) { mutableStateOf(true) }
+                if (inImageMode) {
+                    var bitmap by remember(pNum, reloadKey) {
+                        mutableStateOf(viewModel.mushafImageRepository.getCachedBitmap(pNum))
+                    }
+                    var loadingImg by remember(pNum, reloadKey) { mutableStateOf(bitmap == null) }
 
-                    LaunchedEffect(pNum) {
-                        loadingImg = true
-                        bitmap = withContext(Dispatchers.IO) {
-                            runCatching {
-                                BitmapFactory.decodeFile(
-                                    viewModel.mushafImageRepository.pageImageFile(pNum).absolutePath
-                                )
-                            }.getOrNull()
+                    LaunchedEffect(pNum, reloadKey) {
+                        if (bitmap == null) {
+                            loadingImg = true
+                            bitmap = viewModel.mushafImageRepository.loadPageBitmap(pNum)
+                            loadingImg = false
                         }
-                        loadingImg = false
                     }
 
                     Box(
@@ -342,33 +358,70 @@ fun MushafScreen(
                                 onClick = onToggleFocusMode,
                                 onLongClick = { viewModel.moveGoldenRibbon(pNum, surah.number, 1) }
                             )
-                            .twoFingerZoomOnly { factor ->
-                                zoom = (zoom * factor).coerceIn(1f, 2.5f)
+                            .twoFingerZoomAndPan(isZoomed = zoom > 1.05f) { factor, pan ->
+                                val nextZoom = (zoom * factor).coerceIn(1f, 3.0f)
+                                zoom = nextZoom
+                                if (nextZoom <= 1.05f) {
+                                    panX = 0f
+                                    panY = 0f
+                                } else {
+                                    val maxOffset = (nextZoom - 1f) * 320f
+                                    panX = (panX + pan.x).coerceIn(-maxOffset, maxOffset)
+                                    panY = (panY + pan.y).coerceIn(-maxOffset, maxOffset)
+                                }
                             },
                         contentAlignment = Alignment.Center
                     ) {
                         when {
                             loadingImg -> CircularProgressIndicator()
-                            bitmap != null -> Image(
-                                bitmap = bitmap!!.asImageBitmap(),
-                                contentDescription = "صفحة $pNum من مصحف المدينة",
-                                contentScale = ContentScale.Fit,
-                                colorFilter = nightPageColorFilter,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer(scaleX = zoom, scaleY = zoom)
-                            )
+                            bitmap != null -> {
+                                Image(
+                                    bitmap = bitmap!!.asImageBitmap(),
+                                    contentDescription = "صفحة $pNum من مصحف المدينة",
+                                    contentScale = ContentScale.Fit,
+                                    colorFilter = nightPageColorFilter,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .graphicsLayer(
+                                            scaleX = zoom,
+                                            scaleY = zoom,
+                                            translationX = panX,
+                                            translationY = panY
+                                        )
+                                )
+                                if (zoom > 1.05f) {
+                                    TextButton(
+                                        onClick = { zoom = 1f; panX = 0f; panY = 0f },
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .padding(bottom = 12.dp)
+                                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f), RoundedCornerShape(50))
+                                    ) {
+                                        Text("إعادة الضبط (1×)")
+                                    }
+                                }
+                            }
                             else -> Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                                 modifier = Modifier.padding(24.dp)
                             ) {
                                 Text(
-                                    text = "تعذّر فتح صورة صفحة $pNum — قد يكون الملف غير مكتمل أو تالفًا.",
+                                    text = "صورة صفحة $pNum غير محمّلة أو تالفة.",
                                     textAlign = TextAlign.Center,
                                     style = MaterialTheme.typography.bodyLarge
                                 )
                                 Button(
+                                    onClick = {
+                                        viewModel.redownloadMushafPage(pNum) { ok ->
+                                            if (ok) reloadKey++
+                                        }
+                                    },
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) {
+                                    Text("إعادة تحميل صفحة $pNum")
+                                }
+                                OutlinedButton(
                                     onClick = { viewModel.setMushafRenderMode(MushafRenderMode.TEXT_UTHMANI) },
                                     modifier = Modifier.heightIn(min = 48.dp)
                                 ) {
@@ -406,7 +459,7 @@ fun MushafScreen(
                             .border(1.dp, extra.mushafFrame.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
                             .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(12.dp))
                             .combinedClickable(onClick = onToggleFocusMode)
-                            .twoFingerZoomOnly { factor ->
+                            .twoFingerZoomAndPan(isZoomed = false) { factor, _ ->
                                 zoom = (zoom * factor).coerceIn(1f, 2.2f)
                             }
                     ) {
@@ -636,14 +689,29 @@ fun MushafScreen(
                     )
                 }
 
-                OutlinedButton(
-                    onClick = {
-                        showControlsSheet = false
-                        onToggleFocusMode()
-                    },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                ) {
-                    Text(if (focusMode) "إظهار الأشرطة" else "وضع التركيز الكامل (بدون أشرطة)")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = {
+                            val next = if (prefs.mushafRenderMode == MushafRenderMode.IMAGES_MADINAH) {
+                                MushafRenderMode.TEXT_UTHMANI
+                            } else {
+                                MushafRenderMode.IMAGES_MADINAH
+                            }
+                            viewModel.setMushafRenderMode(next)
+                        },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    ) {
+                        Text(if (prefs.mushafRenderMode == MushafRenderMode.IMAGES_MADINAH) "وضع النص العثماني" else "وضع صور المصحف")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            showControlsSheet = false
+                            onToggleFocusMode()
+                        },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    ) {
+                        Text(if (focusMode) "إظهار الأشرطة" else "وضع التركيز")
+                    }
                 }
                 Spacer(Modifier.height(16.dp))
             }
@@ -714,6 +782,22 @@ fun MushafScreen(
                         Text("الشريط الذهبي")
                     }
                 }
+                OutlinedButton(
+                    onClick = {
+                        viewModel.pinAyahToHome(
+                            surahNumber = ayah.surahNumber,
+                            ayahNumber = ayah.ayahNumber,
+                            pageNumber = ayah.pageNumber,
+                            snippet = ayah.textUthmani
+                        )
+                        selectedAyah = null
+                    },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                ) {
+                    Icon(Icons.Default.PushPin, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("تثبيت الآية على الشاشة الرئيسية")
+                }
                 Spacer(Modifier.height(16.dp))
             }
         }
@@ -742,5 +826,82 @@ fun MushafScreen(
                 TextButton(onClick = { showBookmarkDialog = false }) { Text("إلغاء") }
             }
         )
+    }
+
+    if (showPageTextSheet) {
+        var pageTextAyahs by remember(pageNumber) { mutableStateOf<List<AyahEntity>>(emptyList()) }
+        LaunchedEffect(pageNumber) {
+            pageTextAyahs = viewModel.quranRepository.getAyahsForPage(pageNumber)
+        }
+        ModalBottomSheet(onDismissRequest = { showPageTextSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    "نص صفحة $pageNumber — سورة ${surah.nameAr}",
+                    style = MaterialTheme.typography.titleLarge
+                )
+                if (pageTextAyahs.isEmpty()) {
+                    Text(
+                        "حمّل النص العثماني مرة واحدة من الرئيسية لتظهر آيات الصفحة بدقة 100%.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    androidx.compose.foundation.lazy.LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(pageTextAyahs.size) { i ->
+                            val a = pageTextAyahs[i]
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(a.textUthmani, style = MaterialTheme.typography.bodyLarge)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            "آية ${a.ayahNumber}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Row {
+                                            TextButton(onClick = { viewModel.playSurah(a.surahNumber, a.ayahNumber) }) {
+                                                Text("تشغيل")
+                                            }
+                                            TextButton(onClick = {
+                                                showPageTextSheet = false
+                                                selectedAyah = a
+                                                viewModel.loadTafsir(a.surahNumber, a.ayahNumber)
+                                            }) {
+                                                Text("تفسير")
+                                            }
+                                            TextButton(onClick = {
+                                                viewModel.pinAyahToHome(a.surahNumber, a.ayahNumber, a.pageNumber, a.textUthmani)
+                                            }) {
+                                                Text("تثبيت")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
     }
 }

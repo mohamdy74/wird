@@ -31,6 +31,11 @@ class AudioRepository(
         return File(surahDir, formatAyahFileName(surahNumber, ayahNumber))
     }
 
+    fun isAyahDownloaded(reciter: Reciter, surahNumber: Int, ayahNumber: Int): Boolean {
+        val local = localAyahFile(reciter, surahNumber, ayahNumber)
+        return local.exists() && local.length() > 1024L
+    }
+
     fun ayahPlayUri(reciter: Reciter, surahNumber: Int, ayahNumber: Int): String {
         val local = localAyahFile(reciter, surahNumber, ayahNumber)
         return if (local.exists() && local.length() > 1024L) {
@@ -40,15 +45,19 @@ class AudioRepository(
         }
     }
 
-    fun estimateSurahSizeMb(ayahCount: Int): Double {
-        // Rough estimate at 128kbps (~135 KB average per ayah)
-        return (ayahCount * 0.135)
+    fun estimateSurahSizeMb(ayahCount: Int, reciter: Reciter = Reciter.HUSARY): Double {
+        val kbPerAyah = when {
+            reciter.bitrateKbps >= 192 -> 205.0
+            else -> 135.0
+        }
+        return (ayahCount * kbPerAyah) / 1024.0
     }
 
     suspend fun downloadSurahOffline(
         reciter: Reciter,
         surahNumber: Int,
         ayahCount: Int,
+        isCancelled: () -> Boolean = { false },
         onProgress: (downloaded: Int, total: Int) -> Unit = { _, _ -> }
     ): Result<Long> = withContext(Dispatchers.IO) {
         runCatching {
@@ -56,6 +65,9 @@ class AudioRepository(
             surahDir.mkdirs()
             var totalBytes = 0L
             for (ayah in 1..ayahCount) {
+                if (isCancelled()) {
+                    throw IllegalStateException("تم إلغاء التحميل بواسطة المستخدم")
+                }
                 val target = File(surahDir, formatAyahFileName(surahNumber, ayah))
                 if (!target.exists() || target.length() < 1024L) {
                     val url = ayahStreamUrl(reciter, surahNumber, ayah)
