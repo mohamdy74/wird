@@ -93,7 +93,7 @@ object SurahSearchEngine {
                 normName.startsWith(normQuery) || bareName.startsWith(bareQuery) -> best = maxOf(best, 850)
                 normName.contains(normQuery) || bareName.contains(bareQuery) -> best = maxOf(best, 700)
                 bareQuery.length >= 2 && isOrderedSubsequence(bareQuery, bareName) -> best = maxOf(best, 520)
-                bareQuery.length >= 3 && editDistanceAtMostOne(bareQuery, bareName) -> best = maxOf(best, 480)
+                bareQuery.length >= 3 && editDistanceAtMost(bareQuery, bareName, if (bareQuery.length >= 4) 2 else 1) -> best = maxOf(best, 480)
             }
         }
 
@@ -125,25 +125,22 @@ object SurahSearchEngine {
         return false
     }
 
-    private fun editDistanceAtMostOne(a: String, b: String): Boolean {
-        if (abs(a.length - b.length) > 1) return false
-        var i = 0
-        var j = 0
-        var diffs = 0
-        while (i < a.length && j < b.length) {
-            if (a[i] == b[j]) {
-                i++; j++
-            } else {
-                if (++diffs > 1) return false
-                when {
-                    a.length > b.length -> i++
-                    b.length > a.length -> j++
-                    else -> { i++; j++ }
-                }
+    private fun editDistanceAtMost(a: String, b: String, max: Int): Boolean {
+        if (abs(a.length - b.length) > max) return false
+        var prev = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val cur = IntArray(b.length + 1)
+            cur[0] = i
+            var rowMin = cur[0]
+            for (j in 1..b.length) {
+                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+                cur[j] = minOf(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost)
+                rowMin = minOf(rowMin, cur[j])
             }
+            if (rowMin > max) return false
+            prev = cur
         }
-        if (i < a.length || j < b.length) diffs++
-        return diffs <= 1
+        return prev[b.length] <= max
     }
 
     fun minOfTwo(a: Int, b: Int): Int = min(a, b)
