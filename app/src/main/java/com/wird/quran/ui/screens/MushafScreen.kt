@@ -71,7 +71,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -82,6 +88,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wird.quran.data.local.AyahEntity
 import com.wird.quran.data.model.MushafRenderMode
+import com.wird.quran.data.model.ReadingTheme
 import com.wird.quran.domain.QuranMetadataMarkers
 import com.wird.quran.ui.theme.LocalWirdColors
 import com.wird.quran.ui.theme.WirdMushafFont
@@ -123,12 +130,46 @@ fun MushafScreen(
     onOpenIndex: () -> Unit
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
     val scope = rememberCoroutineScope()
     val prefs by viewModel.prefsState.collectAsState()
     val quranReady by viewModel.quranReady.collectAsState()
     val audioState by viewModel.audioState.collectAsState()
     val currentTafsir by viewModel.currentTafsir.collectAsState()
     val extra = LocalWirdColors.current
+
+    // Hide system bars cleanly in Zero-Distraction Focus Mode
+    DisposableEffect(focusMode) {
+        val window = (context as? Activity)?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        if (focusMode && controller != null) {
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller?.show(WindowInsetsCompat.Type.systemBars())
+        }
+        onDispose {
+            controller?.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    // Soft inverted dim filter for Madinah Mushaf PNGs in Dark / OLED Black themes
+    val nightPageColorFilter = remember(prefs.readingTheme) {
+        if (prefs.readingTheme == ReadingTheme.DARK || prefs.readingTheme == ReadingTheme.OLED_BLACK) {
+            val scale = if (prefs.readingTheme == ReadingTheme.OLED_BLACK) -0.86f else -0.82f
+            val offset = if (prefs.readingTheme == ReadingTheme.OLED_BLACK) 220f else 218f
+            ColorFilter.colorMatrix(
+                ColorMatrix(
+                    floatArrayOf(
+                        scale, 0f, 0f, 0f, offset,
+                        0f, scale, 0f, 0f, offset,
+                        0f, 0f, scale * 0.94f, 0f, offset * 0.96f,
+                        0f, 0f, 0f, 1f, 0f
+                    )
+                )
+            )
+        } else null
+    }
 
     // Keep screen on & per-screen brightness
     DisposableEffect(prefs.keepScreenOn, prefs.mushafBrightness) {
@@ -312,6 +353,7 @@ fun MushafScreen(
                                 bitmap = bitmap!!.asImageBitmap(),
                                 contentDescription = "صفحة $pNum من مصحف المدينة",
                                 contentScale = ContentScale.Fit,
+                                colorFilter = nightPageColorFilter,
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .graphicsLayer(scaleX = zoom, scaleY = zoom)

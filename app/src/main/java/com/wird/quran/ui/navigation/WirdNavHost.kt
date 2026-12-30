@@ -29,6 +29,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.wird.quran.ui.components.UpdateDialog
 import com.wird.quran.ui.screens.AdhkarScreen
 import com.wird.quran.ui.screens.AudioScreen
 import com.wird.quran.ui.screens.HomeScreen
@@ -70,6 +71,7 @@ fun WirdNavHost(
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     val statusMessage by viewModel.statusMessage.collectAsState()
+    val updateState by viewModel.updateState.collectAsState()
     val prefs by viewModel.prefsState.collectAsState()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
@@ -95,6 +97,12 @@ fun WirdNavHost(
 
     val showBottomBar = (currentRoute in bottomTabs.map { it.route }) &&
         !(currentRoute == WirdRoute.Mushaf.route && focusModeActive)
+
+    UpdateDialog(
+        state = updateState,
+        onStartDownload = { info -> viewModel.downloadAndInstallUpdate(info) },
+        onDismiss = { viewModel.dismissUpdateDialog() }
+    )
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },

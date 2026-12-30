@@ -14,8 +14,12 @@ android {
         applicationId = "com.wird.quran"
         minSdk = 26
         targetSdk = 36
-        versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
-        versionName = (project.findProperty("versionName") as String?) ?: "1.0.0"
+        versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 23
+        versionName = (project.findProperty("versionName") as String?) ?: "2.3.0"
+
+        // Set your GitHub repo slug as "owner/repo" (e.g. "username/wird-quran") to enable in-app updates
+        val ghRepo = (project.findProperty("githubReleasesRepo") as String?) ?: ""
+        buildConfigField("String", "GITHUB_RELEASES_REPO", "\"$ghRepo\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

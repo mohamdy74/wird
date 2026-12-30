@@ -20,7 +20,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -28,6 +27,7 @@ import com.wird.quran.ui.components.WirdEmblem
 import com.wird.quran.ui.theme.EmeraldHeroEnd
 import com.wird.quran.ui.theme.EmeraldHeroStart
 import com.wird.quran.ui.theme.GoldSoft
+import com.wird.quran.ui.theme.LightBackground
 import kotlinx.coroutines.delay
 
 @Composable
@@ -59,7 +59,7 @@ fun SplashOverlay(onFinished: () -> Unit) {
                 Spacer(modifier = Modifier.height(20.dp))
                 Text(
                     text = "وِرد",
-                    color = Color(0xFFFAF7F2),
+                    color = LightBackground,
                     fontSize = 42.sp,
                     fontWeight = FontWeight.Bold
                 )

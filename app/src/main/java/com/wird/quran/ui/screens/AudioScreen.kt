@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,17 +21,20 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +48,7 @@ import com.wird.quran.data.model.Reciter
 import com.wird.quran.viewmodel.WirdViewModel
 import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AudioScreen(viewModel: WirdViewModel) {
     val prefs by viewModel.prefsState.collectAsState()
@@ -54,16 +60,17 @@ fun AudioScreen(viewModel: WirdViewModel) {
     val repeats = listOf(1, 3, 5)
     val timers = listOf<Int?>(null, 15, 30, 60)
     var selectedSleepMin by remember { mutableStateOf<Int?>(null) }
+    var showAudioOptionsSheet by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("الاستماع والتلاوات", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
 
-        // Reciter Selector (always strictly the 3 requested reciters)
+        // Reciter Selector (strictly the 3 requested reciters)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Reciter.entries.forEach { reciter ->
                 FilterChip(
@@ -74,23 +81,44 @@ fun AudioScreen(viewModel: WirdViewModel) {
             }
         }
 
-        // Now Playing Card — reciter name always visible
+        // Compact Now Playing Card — leaves generous room for the Surah list
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "القارئ: ${prefs.selectedReciter.nameAr}",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-                val playingSurah = audioState.currentSurahNumber?.let { viewModel.quranRepository.getSurah(it)?.nameAr }
-                Text(
-                    text = if (playingSurah != null) "سورة $playingSurah — آية ${audioState.currentAyahNumber ?: 1}" else "اختر سورة لبدء التلاوة",
-                    style = MaterialTheme.typography.bodyMedium
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = prefs.selectedReciter.nameAr,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        val playingSurah = audioState.currentSurahNumber?.let { viewModel.quranRepository.getSurah(it)?.nameAr }
+                        val metaLine = buildString {
+                            append(if (playingSurah != null) "سورة $playingSurah — آية ${audioState.currentAyahNumber ?: 1}" else "اختر سورة لبدء التلاوة")
+                            if (audioState.playbackSpeed != 1.0f) append(" • ${audioState.playbackSpeed}x")
+                            if (audioState.repeatAyahCount > 1) append(" • تكرار ${audioState.repeatAyahCount}×")
+                            audioState.sleepTimerMinutesLeft?.let { append(" • نوم ${it} د") }
+                        }
+                        Text(
+                            text = metaLine,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                        )
+                    }
+                    IconButton(
+                        onClick = { showAudioOptionsSheet = true },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(Icons.Default.Tune, contentDescription = "السرعة والتكرار ومؤقت النوم")
+                    }
+                }
                 audioState.errorAr?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
                 }
@@ -100,62 +128,29 @@ fun AudioScreen(viewModel: WirdViewModel) {
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(onClick = { viewModel.audioController.previousAyah() }) {
+                        IconButton(onClick = { viewModel.audioController.previousAyah() }, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Default.SkipPrevious, contentDescription = "الآية السابقة")
                         }
-                        IconButton(onClick = { viewModel.audioController.togglePlayPause() }) {
+                        IconButton(onClick = { viewModel.audioController.togglePlayPause() }, modifier = Modifier.size(48.dp)) {
                             Icon(
                                 if (audioState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                                 contentDescription = "تشغيل أو إيقاف"
                             )
                         }
-                        IconButton(onClick = { viewModel.audioController.stop() }) {
+                        IconButton(onClick = { viewModel.audioController.stop() }, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Default.Stop, contentDescription = "إيقاف")
                         }
-                        IconButton(onClick = { viewModel.audioController.nextAyah() }) {
+                        IconButton(onClick = { viewModel.audioController.nextAyah() }, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Default.SkipNext, contentDescription = "الآية التالية")
                         }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("السرعة:", style = MaterialTheme.typography.labelSmall)
-                    speeds.forEach { sp ->
-                        FilterChip(
-                            selected = audioState.playbackSpeed == sp,
-                            onClick = { viewModel.audioController.setPlaybackSpeed(sp) },
-                            label = { Text("${sp}x") }
-                        )
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("التكرار:", style = MaterialTheme.typography.labelSmall)
-                    repeats.forEach { rep ->
-                        FilterChip(
-                            selected = audioState.repeatAyahCount == rep,
-                            onClick = { viewModel.audioController.setRepeatAyahCount(rep) },
-                            label = { Text("${rep}×") }
-                        )
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("مؤقت نوم:", style = MaterialTheme.typography.labelSmall)
-                    timers.forEach { min ->
-                        FilterChip(
-                            selected = if (audioState.sleepTimerMinutesLeft == null) min == null else min == selectedSleepMin,
-                            onClick = {
-                                selectedSleepMin = min
-                                viewModel.audioController.startSleepTimer(min)
-                            },
-                            label = { Text(if (min == null) "إيقاف" else "$min د") }
-                        )
                     }
                 }
             }
         }
 
         dlProgress?.let { (done, total) ->
-            Column {
-                Text("جاري التنزيل: $done / $total آية", style = MaterialTheme.typography.labelSmall)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("جاري التنزيل: $done من $total آية", style = MaterialTheme.typography.labelSmall)
                 LinearProgressIndicator(
                     progress = { (done.toFloat() / total.coerceAtLeast(1).toFloat()) },
                     drawStopIndicator = {},
@@ -165,7 +160,6 @@ fun AudioScreen(viewModel: WirdViewModel) {
             }
         }
 
-        Spacer(Modifier.height(2.dp))
         Text("السور (بث مباشر أو تنزيل أوفلاين)", style = MaterialTheme.typography.titleMedium)
 
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -176,11 +170,11 @@ fun AudioScreen(viewModel: WirdViewModel) {
                 val estMb = String.format(Locale.US, "%.1f", viewModel.audioRepository.estimateSurahSizeMb(surah.ayahCount))
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -194,21 +188,78 @@ fun AudioScreen(viewModel: WirdViewModel) {
                             )
                         }
                         Row {
-                            IconButton(onClick = { viewModel.playSurah(surah.number) }) {
+                            IconButton(onClick = { viewModel.playSurah(surah.number) }, modifier = Modifier.size(48.dp)) {
                                 Icon(Icons.Default.PlayArrow, contentDescription = "تشغيل")
                             }
                             if (dl != null) {
-                                IconButton(onClick = { viewModel.deleteDownloadedSurah(dl) }) {
+                                IconButton(onClick = { viewModel.deleteDownloadedSurah(dl) }, modifier = Modifier.size(48.dp)) {
                                     Icon(Icons.Default.Delete, contentDescription = "حذف التحميل")
                                 }
                             } else {
-                                IconButton(onClick = { viewModel.downloadSurahOffline(surah, prefs.selectedReciter) }) {
+                                IconButton(onClick = { viewModel.downloadSurahOffline(surah, prefs.selectedReciter) }, modifier = Modifier.size(48.dp)) {
                                     Icon(Icons.Default.Download, contentDescription = "تحميل أوفلاين")
                                 }
                             }
                         }
                     }
                 }
+            }
+            item { Spacer(Modifier.height(12.dp)) }
+        }
+    }
+
+    if (showAudioOptionsSheet) {
+        ModalBottomSheet(onDismissRequest = { showAudioOptionsSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Text("خيارات التلاوة", style = MaterialTheme.typography.titleLarge)
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("السرعة", style = MaterialTheme.typography.titleMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        speeds.forEach { sp ->
+                            FilterChip(
+                                selected = audioState.playbackSpeed == sp,
+                                onClick = { viewModel.audioController.setPlaybackSpeed(sp) },
+                                label = { Text("${sp}x") }
+                            )
+                        }
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("تكرار الآية", style = MaterialTheme.typography.titleMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        repeats.forEach { rep ->
+                            FilterChip(
+                                selected = audioState.repeatAyahCount == rep,
+                                onClick = { viewModel.audioController.setRepeatAyahCount(rep) },
+                                label = { Text("${rep}×") }
+                            )
+                        }
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("مؤقت النوم (خفض صوت تدريجي 10 ثوانٍ)", style = MaterialTheme.typography.titleMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        timers.forEach { min ->
+                            FilterChip(
+                                selected = if (audioState.sleepTimerMinutesLeft == null) min == null else min == selectedSleepMin,
+                                onClick = {
+                                    selectedSleepMin = min
+                                    viewModel.audioController.startSleepTimer(min)
+                                },
+                                label = { Text(if (min == null) "إيقاف" else "$min د") }
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
             }
         }
     }

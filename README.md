@@ -46,3 +46,9 @@
   - `./gradlew assembleDebug`
   - `./gradlew testDebugUnitTest`
 - يوجد ملف GitHub Actions جاهز في `.github/workflows/build.yml`.
+
+## التحديثات داخل التطبيق (In-App Updater — v2.3)
+- يتحقق التطبيق تلقائيًا (وبشكل يدوي من **المزيد ← التحقق من وجود تحديثات**) من أحدث إصدار على GitHub Releases.
+- عند وجود تحديث جديد يظهر **بوب أب واضح وصريح (`UpdateDialog`)** يعرض رقم الإصدار وما الجديد وحجم الـ APK.
+- التنزيل يتم **داخل التطبيق مباشرة** مع شريط نسبة `%`، وبعد اكتماله يفتح مثبّت أندرويد الداخلي عبر `FileProvider` **بدون الخروج لأي متصفح**.
+- لتفعيل الميزة، مرّر اسم مستودعك (`owner/repo`) عبر الخاصية `githubReleasesRepo` في `gradle.properties` أو `app/build.gradle.kts` (مثال: `-PgithubReleasesRepo=username/wird-quran`).

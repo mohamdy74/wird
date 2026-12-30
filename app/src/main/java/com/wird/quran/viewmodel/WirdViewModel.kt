@@ -22,6 +22,9 @@ import com.wird.quran.data.model.MushafRenderMode
 import com.wird.quran.data.model.ReadingTheme
 import com.wird.quran.data.model.Reciter
 import com.wird.quran.data.model.SurahMeta
+import com.wird.quran.data.remote.AppUpdateInfo
+import com.wird.quran.data.remote.AppUpdater
+import com.wird.quran.data.remote.UpdateUiState
 import com.wird.quran.data.repository.AdhkarRepository
 import com.wird.quran.data.repository.AudioRepository
 import com.wird.quran.data.repository.BackupRepository
@@ -89,6 +92,9 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
     private val _mushafImagesCount = MutableStateFlow(0)
     val mushafImagesCount: StateFlow<Int> = _mushafImagesCount.asStateFlow()
 
+    private val _updateState = MutableStateFlow<UpdateUiState>(UpdateUiState.Idle)
+    val updateState: StateFlow<UpdateUiState> = _updateState.asStateFlow()
+
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
@@ -128,6 +134,7 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
             _quranReady.value = quranRepository.hasQuranDownloaded()
             _tafsirReady.value = quranRepository.hasTafsirDownloaded()
             _mushafImagesCount.value = mushafImageRepository.countDownloadedPages()
+            checkForAppUpdate(manual = false)
         }
     }
 
@@ -466,6 +473,60 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                 "ملف النسخة الاحتياطية غير صالح."
             }
         }
+    }
+
+
+    fun checkForAppUpdate(manual: Boolean = true) {
+        if (_updateState.value is UpdateUiState.Downloading) return
+        viewModelScope.launch {
+            if (manual) _updateState.value = UpdateUiState.Checking
+            val res = AppUpdater.checkForUpdate()
+            val info = res.getOrNull()
+            when {
+                info != null -> _updateState.value = UpdateUiState.Available(info)
+                manual && com.wird.quran.BuildConfig.GITHUB_RELEASES_REPO.isBlank() -> {
+                    _updateState.value = UpdateUiState.Idle
+                    _statusMessage.value = "التحديث التلقائي جاهز — أضف رابط مستودع GitHub في build.gradle.kts لتفعيله."
+                }
+                manual && res.isSuccess -> {
+                    _updateState.value = UpdateUiState.UpToDate
+                    _statusMessage.value = "أنت تستخدم أحدث إصدار بالفعل (${com.wird.quran.BuildConfig.VERSION_NAME})."
+                }
+                manual -> {
+                    _updateState.value = UpdateUiState.Error(
+                        info = null,
+                        messageAr = "تعذّر التحقق من التحديثات الآن — تأكد من الاتصال بالإنترنت وحاول مرة أخرى."
+                    )
+                }
+                else -> _updateState.value = UpdateUiState.Idle
+            }
+        }
+    }
+
+    fun downloadAndInstallUpdate(info: AppUpdateInfo) {
+        if (_updateState.value is UpdateUiState.Downloading) return
+        viewModelScope.launch {
+            _updateState.value = UpdateUiState.Downloading(info, 0L, info.apkSizeBytes)
+            val res = AppUpdater.downloadApk(getApplication(), info) { done, total ->
+                _updateState.value = UpdateUiState.Downloading(info, done, total)
+            }
+            if (res.isSuccess) {
+                val apkFile = res.getOrThrow()
+                _updateState.value = UpdateUiState.ReadyToInstall(info, apkFile)
+                if (AppUpdater.canInstallPackages(getApplication())) {
+                    AppUpdater.launchInAppInstaller(getApplication(), apkFile)
+                }
+            } else {
+                _updateState.value = UpdateUiState.Error(
+                    info = info,
+                    messageAr = "توقف تحميل التحديث — تأكد من الاتصال وحاول مجددًا."
+                )
+            }
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        _updateState.value = UpdateUiState.Idle
     }
 
     fun clearStatusMessage() {

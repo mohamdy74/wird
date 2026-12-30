@@ -1,6 +1,8 @@
 package com.wird.quran.ui.screens
 
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,7 +29,10 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TrackChanges
+import com.wird.quran.BuildConfig
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -66,6 +71,20 @@ fun MoreSettingsScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val raw = runCatching {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                }.getOrNull()
+                if (!raw.isNullOrBlank()) {
+                    viewModel.importBackupJson(raw)
+                }
+            }
+        }
+    }
     val prefs by viewModel.prefsState.collectAsState()
     val logs by viewModel.dailyLogs.collectAsState()
     val imagesProgress by viewModel.mushafImagesProgress.collectAsState()
@@ -98,6 +117,7 @@ fun MoreSettingsScreen(
                 SettingsRow(Icons.Default.TrackChanges, "خطة الورد والختمة الذكية", onOpenWirdSetup)
                 SettingsRow(Icons.Default.AccessTime, "مواقيت الصلاة والأذان", onOpenPrayers)
                 SettingsRow(Icons.Default.Explore, "اتجاه القبلة", onOpenQibla)
+                SettingsRow(Icons.Default.SystemUpdate, "التحقق من وجود تحديثات (v${BuildConfig.VERSION_NAME})") { viewModel.checkForAppUpdate(manual = true) }
             }
         }
 
@@ -257,22 +277,31 @@ fun MoreSettingsScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Button(
-                    onClick = {
-                        scope.launch {
-                            val json = viewModel.exportBackupJson()
-                            val send = Intent(Intent.ACTION_SEND).apply {
-                                type = "application/json"
-                                putExtra(Intent.EXTRA_TEXT, json)
-                                putExtra(Intent.EXTRA_SUBJECT, "wird-backup.json")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                val json = viewModel.exportBackupJson()
+                                val send = Intent(Intent.ACTION_SEND).apply {
+                                    type = "application/json"
+                                    putExtra(Intent.EXTRA_TEXT, json)
+                                    putExtra(Intent.EXTRA_SUBJECT, "wird-backup.json")
+                                }
+                                context.startActivity(Intent.createChooser(send, "تصدير نسخة وِرد الاحتياطية"))
                             }
-                            context.startActivity(Intent.createChooser(send, "تصدير نسخة وِرد الاحتياطية"))
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                ) {
-                    Icon(Icons.Default.Share, contentDescription = null)
-                    Text(" تصدير النسخة الاحتياطية")
+                        },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    ) {
+                        Icon(Icons.Default.Share, contentDescription = null)
+                        Text(" تصدير")
+                    }
+                    OutlinedButton(
+                        onClick = { importBackupLauncher.launch(arrayOf("application/json", "*/*")) },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    ) {
+                        Icon(Icons.Default.UploadFile, contentDescription = null)
+                        Text(" استيراد")
+                    }
                 }
             }
         }

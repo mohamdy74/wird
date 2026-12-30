@@ -1,5 +1,7 @@
 package com.wird.quran.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -36,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.wird.quran.viewmodel.WirdViewModel
 
@@ -86,10 +89,16 @@ fun AdhkarScreen(viewModel: WirdViewModel) {
             items(activeCategory.items) { item ->
                 val current = progressMap[item.id] ?: 0
                 val done = current >= item.count
+                val cardScale by animateFloatAsState(
+                    targetValue = if (done) 0.99f else 1f,
+                    animationSpec = tween(durationMillis = 140),
+                    label = "dhikrScale"
+                )
 
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .graphicsLayer(scaleX = cardScale, scaleY = cardScale)
                         .clickable(enabled = !done) {
                             viewModel.incrementDhikr(item.id, item.count)
                             if (current + 1 >= item.count) {
