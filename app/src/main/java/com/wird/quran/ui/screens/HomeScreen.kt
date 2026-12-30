@@ -52,6 +52,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.wird.quran.domain.PrayerTimesCalculator
 import com.wird.quran.domain.WirdCalculator
@@ -268,7 +269,9 @@ fun HomeScreen(
                         .height(8.dp)
                         .clip(RoundedCornerShape(50)),
                     color = GoldBrushed,
-                    trackColor = heroText.copy(alpha = 0.22f)
+                    trackColor = heroText.copy(alpha = 0.22f),
+                    drawStopIndicator = {},
+                    gapSize = 0.dp
                 )
 
                 Row(
@@ -500,7 +503,7 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("آخر ٧ أيام (محلي بالكامل)", style = MaterialTheme.typography.titleMedium)
+                    Text("التزام آخر 7 أيام", style = MaterialTheme.typography.titleMedium)
                     Text(
                         "الختمات: ${prefs.totalKhatmahsCompleted}",
                         style = MaterialTheme.typography.labelLarge,
@@ -601,6 +604,7 @@ private fun ShortcutTile(
             Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Text(
                 text = label,
+                textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )

@@ -1,21 +1,28 @@
 package com.wird.quran.ui.screens
 
 import android.content.Intent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Explore
@@ -24,12 +31,14 @@ import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,7 +56,7 @@ import com.wird.quran.viewmodel.WirdViewModel
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun MoreSettingsScreen(
     viewModel: WirdViewModel,
@@ -92,16 +101,16 @@ fun MoreSettingsScreen(
             }
         }
 
-        // Honest Local Reading & Listening Summary
+        // Local Reading & Listening Summary
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("ملخصك المحلي (بدون خوادم)", style = MaterialTheme.typography.titleMedium)
+                Text("ملخص القراءة والاستماع", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "آخر ٧ أيام: $pages7 صفحة • آخر ٣٠ يوم: $pages30 صفحة",
+                    "آخر 7 أيام: $pages7 صفحة • آخر 30 يوم: $pages30 صفحة",
                     style = MaterialTheme.typography.bodyLarge
                 )
                 Text(
@@ -155,7 +164,22 @@ fun MoreSettingsScreen(
                 Slider(
                     value = prefs.quranFontScale,
                     onValueChange = { viewModel.setFontScale(it) },
-                    valueRange = 0.8f..1.6f
+                    valueRange = 0.8f..1.6f,
+                    thumb = {
+                        Box(
+                            modifier = Modifier
+                                .size(20.dp)
+                                .background(MaterialTheme.colorScheme.primary, CircleShape)
+                        )
+                    },
+                    track = { sliderState ->
+                        SliderDefaults.Track(
+                            sliderState = sliderState,
+                            thumbTrackGapSize = 0.dp,
+                            drawStopIndicator = null,
+                            modifier = Modifier.height(6.dp)
+                        )
+                    }
                 )
             }
         }
@@ -178,25 +202,34 @@ fun MoreSettingsScreen(
                     }
                 }
                 Text(
-                    "حزمة صور مصحف المدينة (١٥ سطر — اختيارية): الحجم التقديري ~${MushafImageRepository.ESTIMATED_PACK_SIZE_MB} ميجا. تم تحميل $imagesCount من ٦٠٤ صفحة.",
+                    "حزمة صور مصحف المدينة (15 سطر — اختيارية): الحجم التقديري ~${MushafImageRepository.ESTIMATED_PACK_SIZE_MB} ميجا. تم تحميل $imagesCount من 604 صفحة.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 imagesProgress?.let { (done, total) ->
                     LinearProgressIndicator(
                         progress = { done.toFloat() / total.coerceAtLeast(1).toFloat() },
+                        drawStopIndicator = {},
+                        gapSize = 0.dp,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Text("جاري التحميل: $done / $total صفحة (يدعم الاستكمال التلقائي)", style = MaterialTheme.typography.labelSmall)
+                    Text("جاري التحميل: $done من $total صفحة (يدعم الاستكمال التلقائي)", style = MaterialTheme.typography.labelSmall)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    val isComplete = imagesCount >= 604
                     Button(
                         onClick = { viewModel.downloadMadinahMushafImages() },
-                        enabled = imagesProgress == null,
+                        enabled = imagesProgress == null && !isComplete,
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                     ) {
-                        Icon(Icons.Default.Download, contentDescription = null)
-                        Text(if (imagesCount in 1..603) " استكمال التحميل" else " تحميل الصور")
+                        Icon(if (isComplete) Icons.Default.Check else Icons.Default.Download, contentDescription = null)
+                        Text(
+                            when {
+                                isComplete -> " مُحمّل بالكامل"
+                                imagesCount in 1..603 -> " استكمال ($imagesCount/604)"
+                                else -> " تحميل الصور"
+                            }
+                        )
                     }
                     if (imagesCount > 0) {
                         OutlinedButton(
@@ -259,6 +292,7 @@ fun MoreSettingsScreen(
                 )
             }
         }
+        Spacer(Modifier.height(16.dp))
     }
 }
 

@@ -29,9 +29,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.wird.quran.data.model.Reciter
 import com.wird.quran.viewmodel.WirdViewModel
@@ -47,6 +53,7 @@ fun AudioScreen(viewModel: WirdViewModel) {
     val speeds = listOf(0.75f, 1.0f, 1.25f, 1.5f)
     val repeats = listOf(1, 3, 5)
     val timers = listOf<Int?>(null, 15, 30, 60)
+    var selectedSleepMin by remember { mutableStateOf<Int?>(null) }
 
     Column(
         modifier = Modifier
@@ -87,25 +94,27 @@ fun AudioScreen(viewModel: WirdViewModel) {
                 audioState.errorAr?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = { viewModel.audioController.previousAyah() }) {
-                        Icon(Icons.Default.SkipPrevious, contentDescription = "الآية السابقة")
-                    }
-                    IconButton(onClick = { viewModel.audioController.togglePlayPause() }) {
-                        Icon(
-                            if (audioState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = "تشغيل أو إيقاف"
-                        )
-                    }
-                    IconButton(onClick = { viewModel.audioController.stop() }) {
-                        Icon(Icons.Default.Stop, contentDescription = "إيقاف")
-                    }
-                    IconButton(onClick = { viewModel.audioController.nextAyah() }) {
-                        Icon(Icons.Default.SkipNext, contentDescription = "الآية التالية")
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = { viewModel.audioController.previousAyah() }) {
+                            Icon(Icons.Default.SkipPrevious, contentDescription = "الآية السابقة")
+                        }
+                        IconButton(onClick = { viewModel.audioController.togglePlayPause() }) {
+                            Icon(
+                                if (audioState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                contentDescription = "تشغيل أو إيقاف"
+                            )
+                        }
+                        IconButton(onClick = { viewModel.audioController.stop() }) {
+                            Icon(Icons.Default.Stop, contentDescription = "إيقاف")
+                        }
+                        IconButton(onClick = { viewModel.audioController.nextAyah() }) {
+                            Icon(Icons.Default.SkipNext, contentDescription = "الآية التالية")
+                        }
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -132,9 +141,11 @@ fun AudioScreen(viewModel: WirdViewModel) {
                     Text("مؤقت نوم:", style = MaterialTheme.typography.labelSmall)
                     timers.forEach { min ->
                         FilterChip(
-                            selected = (min == null && audioState.sleepTimerMinutesLeft == null) ||
-                                (min != null && audioState.sleepTimerMinutesLeft != null),
-                            onClick = { viewModel.audioController.startSleepTimer(min) },
+                            selected = if (audioState.sleepTimerMinutesLeft == null) min == null else min == selectedSleepMin,
+                            onClick = {
+                                selectedSleepMin = min
+                                viewModel.audioController.startSleepTimer(min)
+                            },
                             label = { Text(if (min == null) "إيقاف" else "$min د") }
                         )
                     }
@@ -147,6 +158,8 @@ fun AudioScreen(viewModel: WirdViewModel) {
                 Text("جاري التنزيل: $done / $total آية", style = MaterialTheme.typography.labelSmall)
                 LinearProgressIndicator(
                     progress = { (done.toFloat() / total.coerceAtLeast(1).toFloat()) },
+                    drawStopIndicator = {},
+                    gapSize = 0.dp,
                     modifier = Modifier.fillMaxWidth()
                 )
             }

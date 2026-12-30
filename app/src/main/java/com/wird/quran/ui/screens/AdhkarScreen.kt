@@ -46,7 +46,6 @@ fun AdhkarScreen(viewModel: WirdViewModel) {
     val progressMap by viewModel.adhkarProgress.collectAsState()
     val haptics = LocalHapticFeedback.current
 
-    // Dynamic Adhkar Window defaults to morning/evening/after_prayer based on local prayer times
     val defaultIdx = remember(categories, prefs.selectedCityId, prefs.useCustomCoords) {
         val suggestedId = viewModel.suggestedAdhkarCategoryId(prefs)
         categories.indexOfFirst { it.id == suggestedId }.coerceAtLeast(0)
@@ -114,6 +113,8 @@ fun AdhkarScreen(viewModel: WirdViewModel) {
                         )
                         LinearProgressIndicator(
                             progress = { (current.toFloat() / item.count.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f) },
+                            drawStopIndicator = {},
+                            gapSize = 0.dp,
                             modifier = Modifier.fillMaxWidth()
                         )
                         Row(
@@ -129,7 +130,7 @@ fun AdhkarScreen(viewModel: WirdViewModel) {
                                     Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 }
                                 Text(
-                                    text = if (done) "اكتمل الذكر" else "$current / ${item.count}",
+                                    text = if (done) "اكتمل الذكر" else "$current من ${item.count}",
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
                                 )

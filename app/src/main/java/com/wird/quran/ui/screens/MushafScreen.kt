@@ -1,6 +1,7 @@
 package com.wird.quran.ui.screens
 
 import android.app.Activity
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
@@ -11,7 +12,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,9 +30,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.NavigateBefore
+import androidx.compose.material.icons.automirrored.filled.NavigateNext
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.BrightnessMedium
@@ -40,6 +46,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.VerticalAlignBottom
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,6 +55,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -59,6 +67,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,7 +86,33 @@ import com.wird.quran.domain.QuranMetadataMarkers
 import com.wird.quran.ui.theme.LocalWirdColors
 import com.wird.quran.ui.theme.WirdMushafFont
 import com.wird.quran.viewmodel.WirdViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Two-finger-only pinch-to-zoom modifier so single-finger horizontal swipes
+ * always pass straight through to HorizontalPager without getting swallowed.
+ */
+private fun Modifier.twoFingerZoomOnly(
+    onZoomChange: (Float) -> Unit
+): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false)
+        do {
+            val event = awaitPointerEvent()
+            val pressedCount = event.changes.count { it.pressed }
+            if (pressedCount >= 2) {
+                val zoomFactor = event.calculateZoom()
+                if (zoomFactor != 1f) {
+                    onZoomChange(zoomFactor)
+                    event.changes.forEach { it.consume() }
+                }
+            }
+        } while (event.changes.any { it.pressed })
+    }
+}
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -88,6 +123,7 @@ fun MushafScreen(
     onOpenIndex: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val prefs by viewModel.prefsState.collectAsState()
     val quranReady by viewModel.quranReady.collectAsState()
     val audioState by viewModel.audioState.collectAsState()
@@ -182,7 +218,7 @@ fun MushafScreen(
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "${juz.labelAr} • ص $pageNumber من ٦٠٤",
+                            text = "${juz.labelAr} • ص $pageNumber من 604",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -207,7 +243,7 @@ fun MushafScreen(
 
         if (!quranReady && prefs.mushafRenderMode == MushafRenderMode.TEXT_UTHMANI) {
             Box(
-                modifier = Modifier.fillMaxSize().padding(24.dp),
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(24.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -216,7 +252,7 @@ fun MushafScreen(
                         style = MaterialTheme.typography.titleLarge
                     )
                     Text(
-                        text = "اضغط لتنزيل المصحف كاملًا (٦٠٤ صفحة) مرة واحدة للعمل أوفلاين بدون أي تعديل على النص.",
+                        text = "اضغط لتنزيل المصحف كاملًا (604 صفحة) مرة واحدة للعمل أوفلاين بدون أي تعديل على النص.",
                         style = MaterialTheme.typography.bodyMedium,
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -234,17 +270,29 @@ fun MushafScreen(
         } else {
             HorizontalPager(
                 state = pagerState,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.weight(1f).fillMaxWidth()
             ) { pageIndex ->
                 val pNum = pageIndex + 1
-                var zoom by remember { mutableFloatStateOf(1f) }
+                var zoom by remember(pNum) { mutableFloatStateOf(1f) }
                 val hasPageImage = prefs.mushafRenderMode == MushafRenderMode.IMAGES_MADINAH &&
                     viewModel.mushafImageRepository.hasPageImage(pNum)
 
                 if (hasPageImage) {
-                    val bitmap = remember(pNum) {
-                        BitmapFactory.decodeFile(viewModel.mushafImageRepository.pageImageFile(pNum).absolutePath)
+                    var bitmap by remember(pNum) { mutableStateOf<Bitmap?>(null) }
+                    var loadingImg by remember(pNum) { mutableStateOf(true) }
+
+                    LaunchedEffect(pNum) {
+                        loadingImg = true
+                        bitmap = withContext(Dispatchers.IO) {
+                            runCatching {
+                                BitmapFactory.decodeFile(
+                                    viewModel.mushafImageRepository.pageImageFile(pNum).absolutePath
+                                )
+                            }.getOrNull()
+                        }
+                        loadingImg = false
                     }
+
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -253,24 +301,38 @@ fun MushafScreen(
                                 onClick = onToggleFocusMode,
                                 onLongClick = { viewModel.moveGoldenRibbon(pNum, surah.number, 1) }
                             )
-                            .pointerInput(Unit) {
-                                detectTransformGestures { _, _, scaleChange, _ ->
-                                    zoom = (zoom * scaleChange).coerceIn(1f, 2.5f)
-                                }
+                            .twoFingerZoomOnly { factor ->
+                                zoom = (zoom * factor).coerceIn(1f, 2.5f)
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        if (bitmap != null) {
-                            Image(
-                                bitmap = bitmap.asImageBitmap(),
+                        when {
+                            loadingImg -> CircularProgressIndicator()
+                            bitmap != null -> Image(
+                                bitmap = bitmap!!.asImageBitmap(),
                                 contentDescription = "صفحة $pNum من مصحف المدينة",
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .graphicsLayer(scaleX = zoom, scaleY = zoom)
                             )
-                        } else {
-                            Text("تعذّر فتح صورة الصفحة — بدّل لوضع النص العثماني من الإعدادات.")
+                            else -> Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.padding(24.dp)
+                            ) {
+                                Text(
+                                    text = "تعذّر فتح صورة صفحة $pNum — قد يكون الملف غير مكتمل أو تالفًا.",
+                                    textAlign = TextAlign.Center,
+                                    style = MaterialTheme.typography.bodyLarge
+                                )
+                                Button(
+                                    onClick = { viewModel.setMushafRenderMode(MushafRenderMode.TEXT_UTHMANI) },
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) {
+                                    Text("التبديل إلى النص العثماني")
+                                }
+                            }
                         }
                     }
                 } else {
@@ -302,10 +364,8 @@ fun MushafScreen(
                             .border(1.dp, extra.mushafFrame.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
                             .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(12.dp))
                             .combinedClickable(onClick = onToggleFocusMode)
-                            .pointerInput(Unit) {
-                                detectTransformGestures { _, _, scaleChange, _ ->
-                                    zoom = (zoom * scaleChange).coerceIn(1f, 2.2f)
-                                }
+                            .twoFingerZoomOnly { factor ->
+                                zoom = (zoom * factor).coerceIn(1f, 2.2f)
                             }
                     ) {
                         Column(
@@ -403,6 +463,53 @@ fun MushafScreen(
                     }
                 }
             }
+
+            // Visible Prev / Next page controls alongside smooth finger swipe & volume keys
+            AnimatedVisibility(visible = !focusMode, enter = fadeIn(), exit = fadeOut()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 1.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(
+                            onClick = {
+                                scope.launch {
+                                    pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0))
+                                }
+                            },
+                            enabled = pagerState.currentPage > 0,
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.NavigateBefore, contentDescription = null)
+                            Text("السابقة")
+                        }
+                        Text(
+                            text = "صفحة $pageNumber / 604",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        TextButton(
+                            onClick = {
+                                scope.launch {
+                                    pagerState.animateScrollToPage((pagerState.currentPage + 1).coerceAtMost(603))
+                                }
+                            },
+                            enabled = pagerState.currentPage < 603,
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Text("التالية")
+                            Icon(Icons.AutoMirrored.Filled.NavigateNext, contentDescription = null)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -423,7 +530,22 @@ fun MushafScreen(
                     Slider(
                         value = if (prefs.mushafBrightness < 0f) 0.5f else prefs.mushafBrightness,
                         onValueChange = { viewModel.setMushafBrightness(it) },
-                        valueRange = 0.08f..1f
+                        valueRange = 0.08f..1f,
+                        thumb = {
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .background(MaterialTheme.colorScheme.primary, CircleShape)
+                            )
+                        },
+                        track = { sliderState ->
+                            SliderDefaults.Track(
+                                sliderState = sliderState,
+                                thumbTrackGapSize = 0.dp,
+                                drawStopIndicator = null,
+                                modifier = Modifier.height(6.dp)
+                            )
+                        }
                     )
                     TextButton(onClick = { viewModel.setMushafBrightness(-1f) }) {
                         Text("العودة لسطوع النظام")
@@ -453,7 +575,22 @@ fun MushafScreen(
                     Slider(
                         value = prefs.autoScrollSpeed,
                         onValueChange = { viewModel.setAutoScrollSpeed(it) },
-                        valueRange = 0f..3f
+                        valueRange = 0f..3f,
+                        thumb = {
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .background(MaterialTheme.colorScheme.primary, CircleShape)
+                            )
+                        },
+                        track = { sliderState ->
+                            SliderDefaults.Track(
+                                sliderState = sliderState,
+                                thumbTrackGapSize = 0.dp,
+                                drawStopIndicator = null,
+                                modifier = Modifier.height(6.dp)
+                            )
+                        }
                     )
                 }
 
