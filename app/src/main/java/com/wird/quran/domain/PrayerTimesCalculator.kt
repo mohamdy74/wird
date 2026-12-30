@@ -1,6 +1,6 @@
-package com.wird.quran.domain
-
 @file:OptIn(kotlin.time.ExperimentalTime::class)
+
+package com.wird.quran.domain
 
 import com.batoulapps.adhan2.CalculationMethod
 import com.batoulapps.adhan2.Coordinates
