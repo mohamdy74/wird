@@ -1,0 +1,62 @@
+name: Build and Release APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check Android project exists
+        id: check
+        run: |
+          if [ -f gradlew ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "No Android project yet (gradlew missing). Skipping build until code lands."
+          fi
+
+      - name: Set up JDK 17
+        if: steps.check.outputs.exists == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Android SDK
+        if: steps.check.outputs.exists == 'true'
+        uses: android-actions/setup-android@v3
+
+      - name: Build release APK
+        if: steps.check.outputs.exists == 'true'
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --stacktrace
+
+      - name: Find APK
+        if: steps.check.outputs.exists == 'true'
+        id: apk
+        run: |
+          APK=$(find . -path '*/outputs/apk/release/*.apk' | head -1)
+          if [ -z "$APK" ]; then
+            APK=$(find . -name '*.apk' | head -1)
+          fi
+          echo "path=$APK" >> "$GITHUB_OUTPUT"
+          ls -lh "$APK"
+
+      - name: Publish GitHub Release
+        if: steps.check.outputs.exists == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.${{ github.run_number }}
+          name: Wird v0.1.${{ github.run_number }}
+          files: ${{ steps.apk.outputs.path }}
+          generate_release_notes: true
