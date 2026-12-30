@@ -42,16 +42,26 @@ jobs:
       - name: Run unit tests
         run: gradle testDebugUnitTest --no-daemon
 
-      - name: Build Debug APK
+      - name: Decode signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.WIRD_KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/wird-release.keystore"
+
+      - name: Build Release APK (signed)
         env:
           VERSION_CODE: ${{ steps.version.outputs.code }}
           VERSION_NAME: ${{ steps.version.outputs.name }}
-        run: gradle assembleDebug -PversionCode=${VERSION_CODE} -PversionName=${VERSION_NAME} --no-daemon
+          WIRD_KEYSTORE_PATH: ${{ runner.temp }}/wird-release.keystore
+          WIRD_KEYSTORE_PASSWORD: ${{ secrets.WIRD_KEYSTORE_PASSWORD }}
+          WIRD_KEY_ALIAS: ${{ secrets.WIRD_KEY_ALIAS }}
+          WIRD_KEY_PASSWORD: ${{ secrets.WIRD_KEY_PASSWORD }}
+        run: gradle assembleRelease -PversionCode=${VERSION_CODE} -PversionName=${VERSION_NAME} --no-daemon
 
       - name: Prepare release asset
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk "dist/wird-v${{ steps.version.outputs.name }}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "dist/wird-v${{ steps.version.outputs.name }}.apk"
           ls -lh dist/
 
       - name: Publish GitHub Release
