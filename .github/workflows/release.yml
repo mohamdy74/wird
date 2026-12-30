@@ -1,8 +1,8 @@
-name: Build and Release APK
+name: Build Wird APK & Release
 
 on:
   push:
-    branches: [main]
+    branches: [ main ]
   workflow_dispatch:
 
 permissions:
@@ -12,51 +12,50 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Check Android project exists
-        id: check
-        run: |
-          if [ -f gradlew ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-            echo "No Android project yet (gradlew missing). Skipping build until code lands."
-          fi
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        if: steps.check.outputs.exists == 'true'
         uses: actions/setup-java@v4
         with:
-          distribution: temurin
-          java-version: 17
+          distribution: 'temurin'
+          java-version: '17'
 
       - name: Set up Android SDK
-        if: steps.check.outputs.exists == 'true'
         uses: android-actions/setup-android@v3
 
-      - name: Build release APK
-        if: steps.check.outputs.exists == 'true'
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleRelease --stacktrace
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.11.1
 
-      - name: Find APK
-        if: steps.check.outputs.exists == 'true'
-        id: apk
+      - name: Compute auto-incrementing version
+        id: version
         run: |
-          APK=$(find . -path '*/outputs/apk/release/*.apk' | head -1)
-          if [ -z "$APK" ]; then
-            APK=$(find . -name '*.apk' | head -1)
-          fi
-          echo "path=$APK" >> "$GITHUB_OUTPUT"
-          ls -lh "$APK"
+          CODE=${{ github.run_number }}
+          NAME="1.0.${CODE}"
+          echo "code=${CODE}" >> "$GITHUB_OUTPUT"
+          echo "name=${NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Run unit tests
+        run: gradle testDebugUnitTest --no-daemon
+
+      - name: Build Debug APK
+        env:
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+        run: gradle assembleDebug -PversionCode=${VERSION_CODE} -PversionName=${VERSION_NAME} --no-daemon
+
+      - name: Prepare release asset
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/wird-v${{ steps.version.outputs.name }}.apk"
+          ls -lh dist/
 
       - name: Publish GitHub Release
-        if: steps.check.outputs.exists == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.1.${{ github.run_number }}
-          name: Wird v0.1.${{ github.run_number }}
-          files: ${{ steps.apk.outputs.path }}
-          generate_release_notes: true
+          tag_name: "v${{ steps.version.outputs.name }}"
+          name: "وِرد v${{ steps.version.outputs.name }}"
+          body: "إصدار تلقائي من تطبيق وِرد (Wird) للقرآن الكريم — أوفلاين، بدون إعلانات، وبدون تتبّع."
+          files: dist/*.apk
