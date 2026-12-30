@@ -35,43 +35,40 @@ fun SplashOverlay(onFinished: () -> Unit) {
     var visible by remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
-        delay(850)
+        delay(800)
         visible = false
-        delay(350)
+        delay(320)
         onFinished()
     }
 
     AnimatedVisibility(
         visible = visible,
-        exit = fadeOut(animationSpec = tween(350))
+        exit = fadeOut(animationSpec = tween(320))
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(EmeraldHeroStart, EmeraldHeroEnd)
-                    )
-                ),
+                .background(Brush.verticalGradient(listOf(EmeraldHeroStart, EmeraldHeroEnd))),
             contentAlignment = Alignment.Center
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                WirdEmblem(size = 112.dp)
+                WirdEmblem(size = 116.dp)
                 Spacer(modifier = Modifier.height(20.dp))
                 Text(
                     text = "وِرد",
                     color = Color(0xFFFAF7F2),
-                    fontSize = 40.sp,
+                    fontSize = 42.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
-                    color = GoldSoft.copy(alpha = 0.9f),
-                    fontSize = 15.sp
+                    text = "وِردك اليومي من القرآن",
+                    color = GoldSoft,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium
                 )
             }
         }

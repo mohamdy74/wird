@@ -50,7 +50,13 @@ data class AdhkarCategory(
 enum class ReadingTheme(val labelAr: String) {
     LIGHT("فاتح"),
     SEPIA("سيبيا"),
-    DARK("ليلي")
+    DARK("ليلي"),
+    OLED_BLACK("أسود OLED")
+}
+
+enum class MushafRenderMode(val labelAr: String) {
+    TEXT_UTHMANI("نص عثماني"),
+    IMAGES_MADINAH("صور مصحف المدينة (١٥ سطر)")
 }
 
 enum class CalcMethodOption(val labelAr: String) {
@@ -101,7 +107,7 @@ enum class Reciter(
 
 @Serializable
 data class BackupPayload(
-    val schemaVersion: Int = 1,
+    val schemaVersion: Int = 2,
     val exportedAtEpochMs: Long,
     val lastReadPage: Int,
     val dailyPagesTarget: Int,
@@ -109,11 +115,18 @@ data class BackupPayload(
     val khatmahTargetDays: Int,
     val khatmahCurrentPage: Int,
     val totalKhatmahsCompleted: Int,
+    val ribbonPage: Int = 1,
+    val ribbonSurah: Int = 1,
+    val ribbonAyah: Int = 1,
+    val reviewEnabled: Boolean = false,
+    val reviewStartPage: Int = 1,
+    val reviewPagesTarget: Int = 2,
     val readingTheme: String,
     val keepScreenOn: Boolean,
     val quranFontScale: Float,
     val selectedCityId: String,
     val selectedReciterId: String,
+    val totalListeningMinutes: Int = 0,
     val completedDaysIso: List<String>,
     val bookmarks: List<BackupBookmark>
 )

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="shortcut_wird"
+        android:enabled="true"
+        android:icon="@drawable/ic_notification_wird"
+        android:shortcutShortLabel="@string/shortcut_wird_short"
+        android:shortcutLongLabel="@string/shortcut_wird_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.wird.quran"
+            android:targetClass="com.wird.quran.MainActivity">
+            <extra android:name="open_route" android:value="mushaf" />
+            <extra android:name="open_target" android:value="wird_start" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="shortcut_ribbon"
+        android:enabled="true"
+        android:icon="@drawable/ic_notification_wird"
+        android:shortcutShortLabel="@string/shortcut_ribbon_short"
+        android:shortcutLongLabel="@string/shortcut_ribbon_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.wird.quran"
+            android:targetClass="com.wird.quran.MainActivity">
+            <extra android:name="open_route" android:value="mushaf" />
+            <extra android:name="open_target" android:value="ribbon" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="shortcut_adhkar"
+        android:enabled="true"
+        android:icon="@drawable/ic_notification_wird"
+        android:shortcutShortLabel="@string/shortcut_adhkar_short"
+        android:shortcutLongLabel="@string/shortcut_adhkar_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.wird.quran"
+            android:targetClass="com.wird.quran.MainActivity">
+            <extra android:name="open_route" android:value="adhkar" />
+        </intent>
+    </shortcut>
+</shortcuts>

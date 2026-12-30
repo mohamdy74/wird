@@ -1,11 +1,16 @@
 package com.wird.quran.ui.screens
 
 import android.app.Activity
+import android.graphics.BitmapFactory
 import android.view.WindowManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,7 +20,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -23,11 +30,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.BrightnessMedium
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.VerticalAlignBottom
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -35,7 +45,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,23 +62,29 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wird.quran.data.local.AyahEntity
-import com.wird.quran.ui.components.AyahShareImageGenerator
+import com.wird.quran.data.model.MushafRenderMode
+import com.wird.quran.domain.QuranMetadataMarkers
 import com.wird.quran.ui.theme.LocalWirdColors
 import com.wird.quran.ui.theme.WirdMushafFont
 import com.wird.quran.viewmodel.WirdViewModel
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun MushafScreen(
     viewModel: WirdViewModel,
+    focusMode: Boolean = false,
+    onToggleFocusMode: () -> Unit = {},
     onOpenIndex: () -> Unit
 ) {
     val context = LocalContext.current
@@ -76,16 +94,26 @@ fun MushafScreen(
     val currentTafsir by viewModel.currentTafsir.collectAsState()
     val extra = LocalWirdColors.current
 
-    // Keep screen on while reading if user enabled it
-    DisposableEffect(prefs.keepScreenOn) {
+    // Keep screen on & per-screen brightness
+    DisposableEffect(prefs.keepScreenOn, prefs.mushafBrightness) {
         val window = (context as? Activity)?.window
         if (prefs.keepScreenOn) {
             window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         } else {
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
+        window?.let { w ->
+            val attrs = w.attributes
+            attrs.screenBrightness = if (prefs.mushafBrightness in 0.05f..1f) prefs.mushafBrightness else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            w.attributes = attrs
+        }
         onDispose {
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            window?.let { w ->
+                val attrs = w.attributes
+                attrs.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                w.attributes = attrs
+            }
         }
     }
 
@@ -93,6 +121,16 @@ fun MushafScreen(
         initialPage = (prefs.lastReadPage - 1).coerceIn(0, 603),
         pageCount = { 604 }
     )
+
+    // Volume keys page turn listener
+    LaunchedEffect(Unit) {
+        viewModel.volumePageEvents.collect { delta ->
+            val target = (pagerState.currentPage + delta).coerceIn(0, 603)
+            if (target != pagerState.currentPage) {
+                pagerState.animateScrollToPage(target)
+            }
+        }
+    }
 
     // Auto-save last read page & track wird progress
     LaunchedEffect(pagerState.currentPage) {
@@ -112,6 +150,7 @@ fun MushafScreen(
     var selectedAyah by remember { mutableStateOf<AyahEntity?>(null) }
     var bookmarkNote by remember { mutableStateOf("") }
     var showBookmarkDialog by remember { mutableStateOf(false) }
+    var showControlsSheet by remember { mutableStateOf(false) }
 
     val pageNumber = pagerState.currentPage + 1
     val surah = viewModel.quranRepository.getSurahForPage(pageNumber)
@@ -122,46 +161,51 @@ fun MushafScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // Calm Top Reading Bar
-        Surface(
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 1.dp,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+        // Calm Top Reading Bar (hides in Zero-Distraction Focus Mode)
+        AnimatedVisibility(visible = !focusMode, enter = fadeIn(), exit = fadeOut()) {
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 1.dp,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "سورة ${surah.nameAr}",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = "${juz.labelAr} • صفحة $pageNumber من ٦٠٤",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Row {
-                    IconButton(onClick = { viewModel.playSurah(surah.number) }) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = "تشغيل السورة")
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(start = 4.dp)) {
+                        Text(
+                            text = "سورة ${surah.nameAr}",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "${juz.labelAr} • ص $pageNumber من ٦٠٤",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-                    IconButton(onClick = { showBookmarkDialog = true }) {
-                        Icon(Icons.Default.BookmarkAdd, contentDescription = "حفظ علامة")
-                    }
-                    IconButton(onClick = onOpenIndex) {
-                        Icon(Icons.Default.List, contentDescription = "فهرس وبحث")
+                    Row {
+                        IconButton(onClick = { showControlsSheet = true }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Default.BrightnessMedium, contentDescription = "إضاءة وتمرير تلقائي")
+                        }
+                        IconButton(onClick = { viewModel.playSurah(surah.number) }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Default.PlayArrow, contentDescription = "تشغيل السورة")
+                        }
+                        IconButton(onClick = { showBookmarkDialog = true }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Default.BookmarkAdd, contentDescription = "حفظ علامة")
+                        }
+                        IconButton(onClick = onOpenIndex, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Default.List, contentDescription = "فهرس وبحث")
+                        }
                     }
                 }
             }
         }
 
-        if (!quranReady) {
+        if (!quranReady && prefs.mushafRenderMode == MushafRenderMode.TEXT_UTHMANI) {
             Box(
                 modifier = Modifier.fillMaxSize().padding(24.dp),
                 contentAlignment = Alignment.Center
@@ -177,7 +221,10 @@ fun MushafScreen(
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Button(onClick = { viewModel.downloadQuranAndTafsir() }) {
+                    Button(
+                        onClick = { viewModel.downloadQuranAndTafsir() },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
                         Icon(Icons.Default.Download, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
                         Text("تنزيل المصحف الآن")
@@ -190,85 +237,241 @@ fun MushafScreen(
                 modifier = Modifier.fillMaxSize()
             ) { pageIndex ->
                 val pNum = pageIndex + 1
-                var ayahs by remember(pNum) { mutableStateOf<List<AyahEntity>>(emptyList()) }
                 var zoom by remember { mutableFloatStateOf(1f) }
+                val hasPageImage = prefs.mushafRenderMode == MushafRenderMode.IMAGES_MADINAH &&
+                    viewModel.mushafImageRepository.hasPageImage(pNum)
 
-                LaunchedEffect(pNum) {
-                    ayahs = viewModel.quranRepository.getAyahsForPage(pNum)
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(12.dp)
-                        .border(1.dp, extra.mushafFrame, RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(16.dp))
-                        .pointerInput(Unit) {
-                            detectTransformGestures { _, _, scaleChange, _ ->
-                                zoom = (zoom * scaleChange).coerceIn(1f, 2.2f)
-                            }
-                        }
-                ) {
-                    Column(
+                if (hasPageImage) {
+                    val bitmap = remember(pNum) {
+                        BitmapFactory.decodeFile(viewModel.mushafImageRepository.pageImageFile(pNum).absolutePath)
+                    }
+                    Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 18.dp, vertical = 20.dp)
-                            .graphicsLayer(scaleX = zoom, scaleY = zoom),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .padding(if (focusMode) 4.dp else 12.dp)
+                            .combinedClickable(
+                                onClick = onToggleFocusMode,
+                                onLongClick = { viewModel.moveGoldenRibbon(pNum, surah.number, 1) }
+                            )
+                            .pointerInput(Unit) {
+                                detectTransformGestures { _, _, scaleChange, _ ->
+                                    zoom = (zoom * scaleChange).coerceIn(1f, 2.5f)
+                                }
+                            },
+                        contentAlignment = Alignment.Center
                     ) {
-                        var lastSurah = -1
-                        ayahs.forEach { ayah ->
-                            if (ayah.surahNumber != lastSurah) {
-                                lastSurah = ayah.surahNumber
-                                val sMeta = viewModel.quranRepository.getSurah(ayah.surahNumber)
-                                Surface(
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        text = "سورة ${sMeta?.nameAr ?: ayah.surahNumber}",
-                                        modifier = Modifier.padding(vertical = 8.dp),
-                                        textAlign = TextAlign.Center,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                        if (bitmap != null) {
+                            Image(
+                                bitmap = bitmap.asImageBitmap(),
+                                contentDescription = "صفحة $pNum من مصحف المدينة",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer(scaleX = zoom, scaleY = zoom)
+                            )
+                        } else {
+                            Text("تعذّر فتح صورة الصفحة — بدّل لوضع النص العثماني من الإعدادات.")
+                        }
+                    }
+                } else {
+                    var ayahs by remember(pNum) { mutableStateOf<List<AyahEntity>>(emptyList()) }
+                    val scrollState = rememberScrollState()
+
+                    LaunchedEffect(pNum) {
+                        ayahs = viewModel.quranRepository.getAyahsForPage(pNum)
+                    }
+
+                    // Gentle Auto-Scroll inside Mushaf when enabled
+                    LaunchedEffect(prefs.autoScrollSpeed, pNum) {
+                        val speed = prefs.autoScrollSpeed
+                        if (speed > 0.05f) {
+                            while (scrollState.value < scrollState.maxValue) {
+                                scrollState.scrollTo((scrollState.value + (speed * 2f).toInt().coerceAtLeast(1)))
+                                delay(60L)
+                            }
+                        }
+                    }
+
+                    // Subtle double frame inspired by Madinah Mushaf
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(if (focusMode) 4.dp else 12.dp)
+                            .border(1.dp, extra.mushafFrame, RoundedCornerShape(16.dp))
+                            .padding(3.dp)
+                            .border(1.dp, extra.mushafFrame.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(12.dp))
+                            .combinedClickable(onClick = onToggleFocusMode)
+                            .pointerInput(Unit) {
+                                detectTransformGestures { _, _, scaleChange, _ ->
+                                    zoom = (zoom * scaleChange).coerceIn(1f, 2.2f)
                                 }
                             }
-                            val isPlayingThis =
-                                audioState.currentSurahNumber == ayah.surahNumber &&
-                                audioState.currentAyahNumber == ayah.ayahNumber
-
-                            Text(
-                                text = "${ayah.textUthmani} ﴿${ayah.ayahNumber}﴾",
-                                fontFamily = WirdMushafFont,
-                                fontSize = (21f * prefs.quranFontScale).sp,
-                                lineHeight = (38f * prefs.quranFontScale).sp,
-                                textAlign = TextAlign.Justify,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(
-                                        if (isPlayingThis) extra.ayahHighlight else MaterialTheme.colorScheme.surface,
-                                        RoundedCornerShape(8.dp)
-                                    )
-                                    .clickable {
-                                        selectedAyah = ayah
-                                        viewModel.loadTafsir(ayah.surahNumber, ayah.ayahNumber)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(scrollState)
+                                .padding(horizontal = 16.dp, vertical = 20.dp)
+                                .graphicsLayer(scaleX = zoom, scaleY = zoom),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            var lastSurah = -1
+                            ayahs.forEach { ayah ->
+                                if (ayah.surahNumber != lastSurah) {
+                                    lastSurah = ayah.surahNumber
+                                    val sMeta = viewModel.quranRepository.getSurah(ayah.surahNumber)
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .border(1.dp, extra.goldAccent.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                                    ) {
+                                        Text(
+                                            text = "سورة ${sMeta?.nameAr ?: ayah.surahNumber}",
+                                            modifier = Modifier.padding(vertical = 8.dp),
+                                            textAlign = TextAlign.Center,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            fontWeight = FontWeight.Bold
+                                        )
                                     }
-                                    .padding(horizontal = 6.dp, vertical = 4.dp)
-                            )
+                                }
+
+                                val isPlayingThis =
+                                    audioState.currentSurahNumber == ayah.surahNumber &&
+                                        audioState.currentAyahNumber == ayah.ayahNumber
+                                val isRibbonHere =
+                                    prefs.ribbonSurah == ayah.surahNumber &&
+                                        prefs.ribbonAyah == ayah.ayahNumber
+                                val isSajdah = QuranMetadataMarkers.isSajdahVerse(ayah.surahNumber, ayah.ayahNumber)
+
+                                val bg = when {
+                                    isPlayingThis -> extra.ayahHighlight
+                                    isRibbonHere -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+                                    else -> MaterialTheme.colorScheme.surface
+                                }
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(bg, RoundedCornerShape(8.dp))
+                                        .combinedClickable(
+                                            onClick = {
+                                                selectedAyah = ayah
+                                                viewModel.loadTafsir(ayah.surahNumber, ayah.ayahNumber)
+                                            },
+                                            onLongClick = {
+                                                viewModel.moveGoldenRibbon(pNum, ayah.surahNumber, ayah.ayahNumber)
+                                            }
+                                        )
+                                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    if (isRibbonHere) {
+                                        Icon(
+                                            Icons.Default.Bookmark,
+                                            contentDescription = "الشريط الذهبي",
+                                            tint = extra.goldAccent,
+                                            modifier = Modifier.size(18.dp).padding(top = 4.dp)
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "${ayah.textUthmani} ﴿${ayah.ayahNumber}﴾",
+                                            fontFamily = WirdMushafFont,
+                                            fontSize = (21f * prefs.quranFontScale).sp,
+                                            lineHeight = (38f * prefs.quranFontScale).sp,
+                                            textAlign = TextAlign.Justify,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        if (isSajdah) {
+                                            Text(
+                                                text = "۩ موضع سجدة تلاوة",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = extra.goldAccent,
+                                                modifier = Modifier.padding(top = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(24.dp))
                         }
-                        Spacer(Modifier.height(24.dp))
                     }
                 }
             }
         }
     }
 
-    // Ayah Tafsir & Actions Bottom Sheet
+    // Per-screen Reading Controls Sheet (Brightness + Auto-Scroll + Focus Mode)
+    if (showControlsSheet) {
+        ModalBottomSheet(onDismissRequest = { showControlsSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Text("أدوات القراءة الهادئة", style = MaterialTheme.typography.titleLarge)
+
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val bLabel = if (prefs.mushafBrightness < 0f) "سطوع النظام" else "${(prefs.mushafBrightness * 100).toInt()}%"
+                    Text("سطوع شاشة المصحف فقط: $bLabel", style = MaterialTheme.typography.bodyLarge)
+                    Slider(
+                        value = if (prefs.mushafBrightness < 0f) 0.5f else prefs.mushafBrightness,
+                        onValueChange = { viewModel.setMushafBrightness(it) },
+                        valueRange = 0.08f..1f
+                    )
+                    TextButton(onClick = { viewModel.setMushafBrightness(-1f) }) {
+                        Text("العودة لسطوع النظام")
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("التمرير التلقائي الهادئ", style = MaterialTheme.typography.bodyLarge)
+                        TextButton(
+                            onClick = {
+                                viewModel.setAutoScrollSpeed(if (prefs.autoScrollSpeed > 0f) 0f else 1f)
+                            }
+                        ) {
+                            Icon(
+                                if (prefs.autoScrollSpeed > 0f) Icons.Default.Pause else Icons.Default.VerticalAlignBottom,
+                                contentDescription = null
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (prefs.autoScrollSpeed > 0f) "إيقاف" else "تشغيل")
+                        }
+                    }
+                    Slider(
+                        value = prefs.autoScrollSpeed,
+                        onValueChange = { viewModel.setAutoScrollSpeed(it) },
+                        valueRange = 0f..3f
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        showControlsSheet = false
+                        onToggleFocusMode()
+                    },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                ) {
+                    Text(if (focusMode) "إظهار الأشرطة" else "وضع التركيز الكامل (بدون أشرطة)")
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+
+    // Ayah Tafsir & Actions Bottom Sheet (NO share-as-image — explicitly excluded)
     selectedAyah?.let { ayah ->
         val sMeta = viewModel.quranRepository.getSurah(ayah.surahNumber)
         ModalBottomSheet(onDismissRequest = { selectedAyah = null }) {
@@ -295,8 +498,12 @@ fun MushafScreen(
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text("التفسير الميسّر", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            "التفسير الميسّر",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                         Spacer(Modifier.height(6.dp))
                         Text(
                             text = currentTafsir?.textAr ?: "التفسير الميسّر غير محمّل بعد — اضغط تنزيل المصحف والتفسير من الشاشة الرئيسية.",
@@ -304,28 +511,28 @@ fun MushafScreen(
                         )
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Button(
                         onClick = { viewModel.playSurah(ayah.surahNumber, ayah.ayahNumber) },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                     ) {
                         Icon(Icons.Default.PlayArrow, contentDescription = null)
                         Spacer(Modifier.width(4.dp))
                         Text("تشغيل")
                     }
-                    TextButton(
+                    OutlinedButton(
                         onClick = {
-                            AyahShareImageGenerator.shareAyahAsText(
-                                context,
-                                ayah.textUthmani,
-                                sMeta?.nameAr ?: "",
-                                ayah.ayahNumber
-                            )
-                        }
+                            viewModel.moveGoldenRibbon(ayah.pageNumber, ayah.surahNumber, ayah.ayahNumber)
+                            selectedAyah = null
+                        },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                     ) {
-                        Icon(Icons.Default.Share, contentDescription = null)
+                        Icon(Icons.Default.Bookmark, contentDescription = null)
                         Spacer(Modifier.width(4.dp))
-                        Text("مشاركة")
+                        Text("الشريط الذهبي")
                     }
                 }
                 Spacer(Modifier.height(16.dp))

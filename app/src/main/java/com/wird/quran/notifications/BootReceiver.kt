@@ -12,9 +12,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
+/**
+ * Reschedules daily prayer alarms after reboot, clock changes, or Egypt Daylight Saving Time transitions.
+ */
 class BootReceiver : BroadcastReceiver() {
+    private val handledActions = setOf(
+        Intent.ACTION_BOOT_COMPLETED,
+        Intent.ACTION_TIME_CHANGED,
+        Intent.ACTION_TIMEZONE_CHANGED
+    )
+
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        if (intent.action !in handledActions) return
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {

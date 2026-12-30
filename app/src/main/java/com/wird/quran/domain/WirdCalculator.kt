@@ -11,13 +11,14 @@ data class WirdTodayPlan(
     val pagesRemainingInKhatmah: Int,
     val daysRemaining: Int,
     val wasRedistributed: Boolean,
+    val isRestDay: Boolean,
+    val estimatedFinishDate: LocalDate,
     val gentleMessageAr: String?
 )
 
 /**
- * Pure domain logic for the Daily Wird & Smart Khatmah Redistribution.
- * When a user misses a day, remaining pages are gently redistributed across remaining days
- * with zero guilt messaging and zero progress reset.
+ * Pure domain logic for the Daily Wird, Smart Khatmah Redistribution,
+ * Realistic Finish Date (from actual pace), and Rest/Travel Day support.
  */
 object WirdCalculator {
     const val TOTAL_MUSHAF_PAGES = 604
@@ -27,29 +28,40 @@ object WirdCalculator {
         configuredDailyPages: Int,
         startDateIso: String,
         targetDays: Int,
+        restDayDateIso: String = "",
+        actualAvgPagesPerDay: Double? = null,
         today: LocalDate = LocalDate.now()
     ): WirdTodayPlan {
         val safeCurrent = currentPage.coerceIn(1, TOTAL_MUSHAF_PAGES)
         val remainingPages = (TOTAL_MUSHAF_PAGES - safeCurrent + 1).coerceAtLeast(0)
         val startDate = runCatching { LocalDate.parse(startDateIso) }.getOrDefault(today)
+        val isRestDay = restDayDateIso == today.toString()
+
         val endDate = startDate.plusDays((targetDays - 1).coerceAtLeast(0).toLong())
         val daysRemaining = (ChronoUnit.DAYS.between(today, endDate) + 1).toInt().coerceAtLeast(1)
 
         val expectedElapsedDays = ChronoUnit.DAYS.between(startDate, today).toInt().coerceAtLeast(0)
         val expectedPage = (1 + expectedElapsedDays * configuredDailyPages.coerceAtLeast(1))
             .coerceAtMost(TOTAL_MUSHAF_PAGES)
-        val behindSchedule = safeCurrent < expectedPage
+        val behindSchedule = !isRestDay && safeCurrent < expectedPage
 
-        val computedDaily = if (behindSchedule && daysRemaining > 0) {
-            ceil(remainingPages.toDouble() / daysRemaining.toDouble()).toInt()
-        } else {
-            configuredDailyPages
-        }.coerceIn(1, remainingPages.coerceAtLeast(1))
+        val computedDaily = when {
+            isRestDay -> 0
+            behindSchedule && daysRemaining > 0 ->
+                ceil(remainingPages.toDouble() / daysRemaining.toDouble()).toInt()
+            else -> configuredDailyPages
+        }.coerceIn(0, remainingPages.coerceAtLeast(1))
 
-        val endPage = (safeCurrent + computedDaily - 1).coerceAtMost(TOTAL_MUSHAF_PAGES)
-        val actualPagesToday = (endPage - safeCurrent + 1).coerceAtLeast(1)
+        val endPage = if (isRestDay) safeCurrent else (safeCurrent + computedDaily - 1).coerceAtMost(TOTAL_MUSHAF_PAGES)
+        val actualPagesToday = if (isRestDay) 0 else (endPage - safeCurrent + 1).coerceAtLeast(1)
+
+        val effectivePace = (actualAvgPagesPerDay?.takeIf { it >= 1.0 } ?: configuredDailyPages.toDouble()).coerceAtLeast(1.0)
+        val estDaysLeft = ceil(remainingPages.toDouble() / effectivePace).toLong().coerceAtLeast(0)
+        val estimatedFinishDate = today.plusDays(estDaysLeft)
 
         val message = when {
+            isRestDay ->
+                "اليوم محسوب كيوم راحة أو سفر — وردك محفوظ كما هو من صفحة $safeCurrent من غير أي ضغط."
             behindSchedule && computedDaily > configuredDailyPages ->
                 "وزّعنا الباقي بهدوء على الأيام المتبقية: $actualPagesToday صفحة النهاردة عشان تكمّل ختمتك في ميعادها."
             daysRemaining == 1 && remainingPages > 0 ->
@@ -64,6 +76,8 @@ object WirdCalculator {
             pagesRemainingInKhatmah = remainingPages,
             daysRemaining = daysRemaining,
             wasRedistributed = behindSchedule && computedDaily > configuredDailyPages,
+            isRestDay = isRestDay,
+            estimatedFinishDate = estimatedFinishDate,
             gentleMessageAr = message
         )
     }

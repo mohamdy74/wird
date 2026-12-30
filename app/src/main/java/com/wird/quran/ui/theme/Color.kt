@@ -31,7 +31,7 @@ val SepiaInkMuted = Color(0xFF6B5D4D)
 val SepiaOutline = Color(0xFFD8C6A5)
 val SepiaHighlightAyah = Color(0x40B48A3E)
 
-// Dark — Obsidian Emerald Night (battery-friendly & calm on the eyes)
+// Dark — Obsidian Emerald Night
 val DarkBackground = Color(0xFF0D1412)
 val DarkSurface = Color(0xFF151F1B)
 val DarkSurfaceVariant = Color(0xFF1E2B26)
@@ -47,8 +47,16 @@ val DarkInkMuted = Color(0xFFA2ACA5)
 val DarkOutline = Color(0xFF2B3933)
 val DarkHighlightAyah = Color(0x33D9B266)
 
+// True OLED Black — Pitch-dark zero-glare reading & battery savings
+val OledBackground = Color(0xFF000000)
+val OledSurface = Color(0xFF060908)
+val OledSurfaceVariant = Color(0xFF111715)
+val OledInk = Color(0xFFE2DDD2)
+val OledInkMuted = Color(0xFF9AA39C)
+val OledOutline = Color(0xFF222C28)
+
 // Splash & Hero Gradient Stops
-val EmeraldHeroStart = Color(0xFF186148)
+val EmeraldHeroStart = Color(0xFF14543E)
 val EmeraldHeroEnd = Color(0xFF0B2E22)
 val GoldBrushed = Color(0xFFD9B266)
 val GoldSoft = Color(0xFFE8C984)

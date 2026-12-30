@@ -19,7 +19,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -62,13 +64,16 @@ private val bottomTabs = listOf(
 fun WirdNavHost(
     viewModel: WirdViewModel,
     initialRoute: String? = null,
+    initialTarget: String? = null,
     initialPage: Int? = null
 ) {
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     val statusMessage by viewModel.statusMessage.collectAsState()
+    val prefs by viewModel.prefsState.collectAsState()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
+    var focusModeActive by remember { mutableStateOf(false) }
 
     LaunchedEffect(statusMessage) {
         statusMessage?.let {
@@ -77,18 +82,19 @@ fun WirdNavHost(
         }
     }
 
-    LaunchedEffect(initialRoute, initialPage) {
-        if (initialPage != null) {
-            viewModel.onPageRead(initialPage)
+    LaunchedEffect(initialRoute, initialTarget, initialPage) {
+        when (initialTarget) {
+            "ribbon" -> viewModel.onPageRead(prefs.ribbonPage)
+            "wird_start" -> viewModel.onPageRead(viewModel.currentWirdPlan(prefs).startPage)
+            else -> if (initialPage != null) viewModel.onPageRead(initialPage)
         }
-        if (initialRoute == "mushaf") {
-            navController.navigate(WirdRoute.Mushaf.route) {
-                launchSingleTop = true
-            }
+        if (initialRoute == "mushaf" || initialRoute == "adhkar") {
+            navController.navigate(initialRoute) { launchSingleTop = true }
         }
     }
 
-    val showBottomBar = currentRoute in bottomTabs.map { it.route }
+    val showBottomBar = (currentRoute in bottomTabs.map { it.route }) &&
+        !(currentRoute == WirdRoute.Mushaf.route && focusModeActive)
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -143,15 +149,13 @@ fun WirdNavHost(
             composable(WirdRoute.Mushaf.route) {
                 MushafScreen(
                     viewModel = viewModel,
+                    focusMode = focusModeActive,
+                    onToggleFocusMode = { focusModeActive = !focusModeActive },
                     onOpenIndex = { navController.navigate(WirdRoute.Index.route) }
                 )
             }
-            composable(WirdRoute.Audio.route) {
-                AudioScreen(viewModel = viewModel)
-            }
-            composable(WirdRoute.Adhkar.route) {
-                AdhkarScreen(viewModel = viewModel)
-            }
+            composable(WirdRoute.Audio.route) { AudioScreen(viewModel = viewModel) }
+            composable(WirdRoute.Adhkar.route) { AdhkarScreen(viewModel = viewModel) }
             composable(WirdRoute.More.route) {
                 MoreSettingsScreen(
                     viewModel = viewModel,
@@ -173,22 +177,13 @@ fun WirdNavHost(
                 )
             }
             composable(WirdRoute.WirdSetup.route) {
-                WirdSetupScreen(
-                    viewModel = viewModel,
-                    onBack = { navController.popBackStack() }
-                )
+                WirdSetupScreen(viewModel = viewModel, onBack = { navController.popBackStack() })
             }
             composable(WirdRoute.Prayers.route) {
-                PrayerTimesScreen(
-                    viewModel = viewModel,
-                    onBack = { navController.popBackStack() }
-                )
+                PrayerTimesScreen(viewModel = viewModel, onBack = { navController.popBackStack() })
             }
             composable(WirdRoute.Qibla.route) {
-                QiblaScreen(
-                    viewModel = viewModel,
-                    onBack = { navController.popBackStack() }
-                )
+                QiblaScreen(viewModel = viewModel, onBack = { navController.popBackStack() })
             }
         }
     }

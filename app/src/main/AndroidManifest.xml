@@ -1,21 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Used only for one-time open-data downloads (Quran/Tafsir) and optional audio streaming/downloads -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-
-    <!-- Optional background recitation playback -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
-
-    <!-- Prayer notifications & Wird daily reminders (requested at runtime with rationale) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
-
-    <!-- Optional GPS location for prayer times & Qibla (user can pick a city manually instead) -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
@@ -39,9 +32,11 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
-        <!-- Media3 Background Audio Service -->
         <service
             android:name=".audio.QuranAudioService"
             android:exported="true"
@@ -51,21 +46,21 @@
             </intent-filter>
         </service>
 
-        <!-- Prayer Adhan Alarm Receiver -->
         <receiver
             android:name=".notifications.AdhanAlarmReceiver"
             android:exported="false" />
 
-        <!-- Reschedule alarms & reminders after device reboot -->
+        <!-- Reschedule prayer alarms after reboot, manual clock change, or Egypt DST/timezone shift -->
         <receiver
             android:name=".notifications.BootReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
 
-        <!-- Home Screen Widget -->
         <receiver
             android:name=".widget.WirdWidgetProvider"
             android:exported="true"

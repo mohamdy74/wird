@@ -39,7 +39,8 @@ data class AudioUiState(
 class AudioPlayerController(
     private val context: Context,
     private val audioRepository: AudioRepository,
-    private val onActiveAyahChanged: (surah: Int, ayah: Int, page: Int) -> Unit = { _, _, _ -> }
+    private val onActiveAyahChanged: (surah: Int, ayah: Int, page: Int) -> Unit = { _, _, _ -> },
+    private val onListeningMinuteCompleted: () -> Unit = {}
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var mediaController: MediaController? = null
@@ -47,6 +48,7 @@ class AudioPlayerController(
     private var currentIndex: Int = 0
     private var currentRepeatLeft: Int = 0
     private var sleepJob: Job? = null
+    private var statsJob: Job? = null
 
     private val _state = MutableStateFlow(AudioUiState())
     val state: StateFlow<AudioUiState> = _state.asStateFlow()
@@ -58,6 +60,7 @@ class AudioPlayerController(
         controller.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 _state.value = _state.value.copy(isPlaying = isPlaying)
+                if (isPlaying) startListeningTracker() else statsJob?.cancel()
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -68,6 +71,16 @@ class AudioPlayerController(
         })
         mediaController = controller
         return controller
+    }
+
+    private fun startListeningTracker() {
+        statsJob?.cancel()
+        statsJob = scope.launch {
+            while (_state.value.isPlaying) {
+                delay(60_000L)
+                if (_state.value.isPlaying) onListeningMinuteCompleted()
+            }
+        }
     }
 
     fun playAyahs(
@@ -96,6 +109,7 @@ class AudioPlayerController(
         val uri = audioRepository.ayahPlayUri(reciter, ayah.surahNumber, ayah.ayahNumber)
         val controller = ensureConnected()
 
+        controller.volume = 1f
         val metadata = MediaMetadata.Builder()
             .setTitle("سورة ${surahNameAr.ifBlank { ayah.surahNumber.toString() }} — آية ${ayah.ayahNumber}")
             .setArtist(reciter.nameAr)
@@ -138,12 +152,17 @@ class AudioPlayerController(
 
     fun togglePlayPause() {
         val controller = mediaController ?: return
+        controller.volume = 1f
         if (controller.isPlaying) controller.pause() else controller.play()
     }
 
     fun stop() {
-        mediaController?.stop()
+        mediaController?.apply {
+            volume = 1f
+            stop()
+        }
         sleepJob?.cancel()
+        statsJob?.cancel()
         _state.value = _state.value.copy(isPlaying = false, sleepTimerMinutesLeft = null)
     }
 
@@ -174,26 +193,39 @@ class AudioPlayerController(
         _state.value = _state.value.copy(repeatAyahCount = safe)
     }
 
+    /**
+     * Gentle sleep timer with a smooth 10-second volume fade-out before pausing.
+     */
     fun startSleepTimer(minutes: Int?) {
         sleepJob?.cancel()
         if (minutes == null || minutes <= 0) {
+            mediaController?.volume = 1f
             _state.value = _state.value.copy(sleepTimerMinutesLeft = null)
             return
         }
         sleepJob = scope.launch {
             var left = minutes
-            while (left > 0) {
+            while (left > 1) {
                 _state.value = _state.value.copy(sleepTimerMinutesLeft = left)
                 delay(60_000L)
                 left--
             }
+            _state.value = _state.value.copy(sleepTimerMinutesLeft = 1)
+            delay(50_000L)
+            // Smooth 10-second fade-out
+            for (step in 10 downTo 1) {
+                mediaController?.volume = step / 10f
+                delay(1_000L)
+            }
             mediaController?.pause()
+            mediaController?.volume = 1f
             _state.value = _state.value.copy(sleepTimerMinutesLeft = null, isPlaying = false)
         }
     }
 
     fun release() {
         sleepJob?.cancel()
+        statsJob?.cancel()
         mediaController?.release()
         mediaController = null
     }

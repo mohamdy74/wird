@@ -78,6 +78,23 @@ private val DarkColorScheme = darkColorScheme(
     outline = DarkOutline
 )
 
+private val OledColorScheme = darkColorScheme(
+    primary = DarkPrimary,
+    onPrimary = DarkOnPrimary,
+    primaryContainer = DarkPrimaryContainer,
+    onPrimaryContainer = DarkOnPrimaryContainer,
+    secondary = DarkSecondary,
+    onSecondary = DarkOnSecondary,
+    secondaryContainer = DarkSecondaryContainer,
+    background = OledBackground,
+    onBackground = OledInk,
+    surface = OledSurface,
+    onSurface = OledInk,
+    surfaceVariant = OledSurfaceVariant,
+    onSurfaceVariant = OledInkMuted,
+    outline = OledOutline
+)
+
 @Composable
 fun WirdTheme(
     readingTheme: ReadingTheme = ReadingTheme.LIGHT,
@@ -87,6 +104,7 @@ fun WirdTheme(
         ReadingTheme.LIGHT -> LightColorScheme
         ReadingTheme.SEPIA -> SepiaColorScheme
         ReadingTheme.DARK -> DarkColorScheme
+        ReadingTheme.OLED_BLACK -> OledColorScheme
     }
 
     val extra = when (readingTheme) {
@@ -107,6 +125,12 @@ fun WirdTheme(
             ayahHighlight = DarkHighlightAyah,
             mushafFrame = DarkOutline,
             subtleDivider = DarkOutline
+        )
+        ReadingTheme.OLED_BLACK -> WirdExtraColors(
+            goldAccent = DarkSecondary,
+            ayahHighlight = DarkHighlightAyah,
+            mushafFrame = OledOutline,
+            subtleDivider = OledOutline
         )
     }
 

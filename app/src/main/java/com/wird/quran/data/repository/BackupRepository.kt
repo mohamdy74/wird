@@ -39,11 +39,18 @@ class BackupRepository(
             khatmahTargetDays = state.khatmahTargetDays,
             khatmahCurrentPage = state.khatmahCurrentPage,
             totalKhatmahsCompleted = state.totalKhatmahsCompleted,
+            ribbonPage = state.ribbonPage,
+            ribbonSurah = state.ribbonSurah,
+            ribbonAyah = state.ribbonAyah,
+            reviewEnabled = state.reviewEnabled,
+            reviewStartPage = state.reviewStartPage,
+            reviewPagesTarget = state.reviewPagesTarget,
             readingTheme = state.readingTheme.name,
             keepScreenOn = state.keepScreenOn,
             quranFontScale = state.quranFontScale,
             selectedCityId = state.selectedCityId,
             selectedReciterId = state.selectedReciter.id,
+            totalListeningMinutes = state.totalListeningMinutes,
             completedDaysIso = logs,
             bookmarks = bookmarks
         )
@@ -60,6 +67,11 @@ class BackupRepository(
                 dailyPages = p.dailyPagesTarget,
                 currentPage = p.khatmahCurrentPage
             )
+            prefs.setGoldenRibbon(p.ribbonPage, p.ribbonSurah, p.ribbonAyah)
+            prefs.setDualWirdReview(p.reviewEnabled, p.reviewStartPage, p.reviewPagesTarget)
+            if (p.totalListeningMinutes > 0) {
+                prefs.addListeningMinutes(p.totalListeningMinutes)
+            }
             runCatching { ReadingTheme.valueOf(p.readingTheme) }.getOrNull()?.let {
                 prefs.setReadingTheme(it)
             }

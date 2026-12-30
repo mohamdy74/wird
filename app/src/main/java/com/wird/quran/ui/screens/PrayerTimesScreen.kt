@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -60,7 +62,7 @@ fun PrayerTimesScreen(
             TopAppBar(
                 title = { Text("مواقيت الصلاة والأذان") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع")
                     }
                 }
@@ -73,12 +75,12 @@ fun PrayerTimesScreen(
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Next Prayer Summary
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -101,7 +103,10 @@ fun PrayerTimesScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("المدينة: ${city.nameAr}", style = MaterialTheme.typography.titleMedium)
-                OutlinedButton(onClick = { showCityMenu = true }) {
+                OutlinedButton(
+                    onClick = { showCityMenu = true },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("تغيير المدينة")
                 }
                 DropdownMenu(expanded = showCityMenu, onDismissRequest = { showCityMenu = false }) {
@@ -124,11 +129,11 @@ fun PrayerTimesScreen(
                         containerColor = if (entry.isNext) MaterialTheme.colorScheme.secondaryContainer
                         else MaterialTheme.colorScheme.surface
                     ),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -172,32 +177,50 @@ fun PrayerTimesScreen(
                 }
             }
 
-            // Adhan Alerts & Test
+            // Adhan Alerts, Optional Short Sound Toggle & Test
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("تفعيل تنبيهات الأذان", style = MaterialTheme.typography.titleMedium)
+                        Text("تفعيل تنبيهات الأذان", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                         Switch(
                             checked = prefs.adhanNotificationsEnabled,
                             onCheckedChange = { viewModel.setAdhanEnabled(it) }
                         )
                     }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("صوت تنبيه أذان مختصر", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "عند الإيقاف يصبح التنبيه صامتًا / بنغمة النظام الافتراضية.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = prefs.adhanShortSoundEnabled,
+                            onCheckedChange = { viewModel.setAdhanShortSound(it) }
+                        )
+                    }
                     Button(
                         onClick = { AdhanScheduler.sendTestAlert(context) },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     ) {
                         Text("إرسال تنبيه أذان تجريبي")
                     }
                     Text(
-                        "لو اتأخر التنبيه على أندرويد، فعّل إذن التنبيهات الدقيقة (Alarms & Reminders) واستثنِ التطبيق من تحسين البطارية.",
+                        "يعاد جدولة الأذان تلقائيًا عند إعادة التشغيل أو تغيير الوقت/التوقيت الصيفي. لو اتأخر التنبيه، فعّل إذن التنبيهات الدقيقة واستثنِ التطبيق من تحسين البطارية.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

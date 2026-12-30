@@ -1,6 +1,7 @@
 package com.wird.quran
 
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -28,6 +29,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         val initialRoute = intent?.getStringExtra("open_route")
+        val initialTarget = intent?.getStringExtra("open_target")
         val initialPage = intent?.getIntExtra("open_page", -1)?.takeIf { it in 1..604 }
 
         setContent {
@@ -39,6 +41,7 @@ class MainActivity : ComponentActivity() {
                     WirdNavHost(
                         viewModel = viewModel,
                         initialRoute = initialRoute,
+                        initialTarget = initialTarget,
                         initialPage = initialPage
                     )
                     if (showSplash) {
@@ -47,5 +50,21 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && viewModel.prefsState.value.volumeKeysTurnPage) {
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_VOLUME_DOWN -> {
+                    viewModel.emitVolumePageTurn(1)
+                    return true
+                }
+                KeyEvent.KEYCODE_VOLUME_UP -> {
+                    viewModel.emitVolumePageTurn(-1)
+                    return true
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 }
