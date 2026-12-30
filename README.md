@@ -54,3 +54,4 @@
 - لتفعيل الميزة، مرّر اسم مستودعك (`owner/repo`) عبر الخاصية `githubReleasesRepo` في `gradle.properties` أو `app/build.gradle.kts` (مثال: `-PgithubReleasesRepo=username/wird-quran`).
 
 <!-- official signed release build -->
+<!-- signed release retry -->
