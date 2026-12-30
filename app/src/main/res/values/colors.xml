@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="wird_emerald">#165A43</color>
+    <color name="wird_emerald_dark">#0D3829</color>
+    <color name="wird_gold">#D9B266</color>
+    <color name="wird_gold_muted">#B48A3E</color>
+    <color name="wird_parchment">#FAF7F2</color>
+    <color name="wird_obsidian">#0D1412</color>
+    <color name="wird_ink">#1C211E</color>
+</resources>

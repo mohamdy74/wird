@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">وِرد</string>
+    <string name="widget_name">ورد النهاردة والصلاة الجاية</string>
+    <string name="widget_desc">يعرض نطاق وردك اليومي وموعد الصلاة القادمة بضغطة واحدة.</string>
+    <string name="notification_channel_wird">تذكير الورد اليومي</string>
+    <string name="notification_channel_wird_desc">تذكيرات لطيفة لإتمام وردك اليومي من القرآن الكريم.</string>
+    <string name="notification_channel_adhan">تنبيهات الصلاة والأذان</string>
+    <string name="notification_channel_adhan_desc">تنبيهات مواقيت الصلاة والأذان المحسوبة على الجهاز.</string>
+</resources>

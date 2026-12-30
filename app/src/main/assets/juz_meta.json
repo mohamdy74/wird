@@ -1,0 +1,212 @@
+[
+  {
+    "number": 1,
+    "startPage": 1,
+    "startSurah": 1,
+    "startAyah": 1,
+    "labelAr": "الجزء الأول"
+  },
+  {
+    "number": 2,
+    "startPage": 22,
+    "startSurah": 2,
+    "startAyah": 142,
+    "labelAr": "الجزء الثاني"
+  },
+  {
+    "number": 3,
+    "startPage": 42,
+    "startSurah": 2,
+    "startAyah": 253,
+    "labelAr": "الجزء الثالث"
+  },
+  {
+    "number": 4,
+    "startPage": 62,
+    "startSurah": 3,
+    "startAyah": 93,
+    "labelAr": "الجزء الرابع"
+  },
+  {
+    "number": 5,
+    "startPage": 82,
+    "startSurah": 4,
+    "startAyah": 24,
+    "labelAr": "الجزء الخامس"
+  },
+  {
+    "number": 6,
+    "startPage": 102,
+    "startSurah": 4,
+    "startAyah": 148,
+    "labelAr": "الجزء السادس"
+  },
+  {
+    "number": 7,
+    "startPage": 121,
+    "startSurah": 5,
+    "startAyah": 82,
+    "labelAr": "الجزء السابع"
+  },
+  {
+    "number": 8,
+    "startPage": 142,
+    "startSurah": 6,
+    "startAyah": 111,
+    "labelAr": "الجزء الثامن"
+  },
+  {
+    "number": 9,
+    "startPage": 162,
+    "startSurah": 7,
+    "startAyah": 88,
+    "labelAr": "الجزء التاسع"
+  },
+  {
+    "number": 10,
+    "startPage": 182,
+    "startSurah": 8,
+    "startAyah": 41,
+    "labelAr": "الجزء العاشر"
+  },
+  {
+    "number": 11,
+    "startPage": 201,
+    "startSurah": 9,
+    "startAyah": 93,
+    "labelAr": "الجزء الحادي عشر"
+  },
+  {
+    "number": 12,
+    "startPage": 222,
+    "startSurah": 11,
+    "startAyah": 6,
+    "labelAr": "الجزء الثاني عشر"
+  },
+  {
+    "number": 13,
+    "startPage": 242,
+    "startSurah": 12,
+    "startAyah": 53,
+    "labelAr": "الجزء الثالث عشر"
+  },
+  {
+    "number": 14,
+    "startPage": 262,
+    "startSurah": 15,
+    "startAyah": 1,
+    "labelAr": "الجزء الرابع عشر"
+  },
+  {
+    "number": 15,
+    "startPage": 282,
+    "startSurah": 17,
+    "startAyah": 1,
+    "labelAr": "الجزء الخامس عشر"
+  },
+  {
+    "number": 16,
+    "startPage": 302,
+    "startSurah": 18,
+    "startAyah": 75,
+    "labelAr": "الجزء السادس عشر"
+  },
+  {
+    "number": 17,
+    "startPage": 322,
+    "startSurah": 21,
+    "startAyah": 1,
+    "labelAr": "الجزء السابع عشر"
+  },
+  {
+    "number": 18,
+    "startPage": 342,
+    "startSurah": 23,
+    "startAyah": 1,
+    "labelAr": "الجزء الثامن عشر"
+  },
+  {
+    "number": 19,
+    "startPage": 362,
+    "startSurah": 25,
+    "startAyah": 21,
+    "labelAr": "الجزء التاسع عشر"
+  },
+  {
+    "number": 20,
+    "startPage": 382,
+    "startSurah": 27,
+    "startAyah": 56,
+    "labelAr": "الجزء العشرون"
+  },
+  {
+    "number": 21,
+    "startPage": 402,
+    "startSurah": 29,
+    "startAyah": 46,
+    "labelAr": "الجزء الحادي والعشرون"
+  },
+  {
+    "number": 22,
+    "startPage": 422,
+    "startSurah": 33,
+    "startAyah": 31,
+    "labelAr": "الجزء الثاني والعشرون"
+  },
+  {
+    "number": 23,
+    "startPage": 442,
+    "startSurah": 36,
+    "startAyah": 28,
+    "labelAr": "الجزء الثالث والعشرون"
+  },
+  {
+    "number": 24,
+    "startPage": 462,
+    "startSurah": 39,
+    "startAyah": 32,
+    "labelAr": "الجزء الرابع والعشرون"
+  },
+  {
+    "number": 25,
+    "startPage": 482,
+    "startSurah": 41,
+    "startAyah": 47,
+    "labelAr": "الجزء الخامس والعشرون"
+  },
+  {
+    "number": 26,
+    "startPage": 502,
+    "startSurah": 46,
+    "startAyah": 1,
+    "labelAr": "الجزء السادس والعشرون"
+  },
+  {
+    "number": 27,
+    "startPage": 522,
+    "startSurah": 51,
+    "startAyah": 31,
+    "labelAr": "الجزء السابع والعشرون"
+  },
+  {
+    "number": 28,
+    "startPage": 542,
+    "startSurah": 58,
+    "startAyah": 1,
+    "labelAr": "الجزء الثامن والعشرون"
+  },
+  {
+    "number": 29,
+    "startPage": 562,
+    "startSurah": 67,
+    "startAyah": 1,
+    "labelAr": "الجزء التاسع والعشرون"
+  },
+  {
+    "number": 30,
+    "startPage": 582,
+    "startSurah": 78,
+    "startAyah": 1,
+    "labelAr": "الجزء الثلاثون"
+  }
+]

@@ -1,0 +1,128 @@
+package com.wird.quran.data.model
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class SurahMeta(
+    val number: Int,
+    val nameAr: String,
+    val nameEn: String,
+    val ayahCount: Int,
+    val revelationType: String,
+    val startPage: Int,
+    val juzStart: Int
+)
+
+@Serializable
+data class JuzMeta(
+    val number: Int,
+    val startPage: Int,
+    val startSurah: Int,
+    val startAyah: Int,
+    val labelAr: String
+)
+
+@Serializable
+data class CityInfo(
+    val id: String,
+    val nameAr: String,
+    val countryAr: String,
+    val lat: Double,
+    val lng: Double,
+    val timeZoneId: String
+)
+
+@Serializable
+data class AdhkarItem(
+    val id: String,
+    val textAr: String,
+    val count: Int,
+    val reference: String
+)
+
+@Serializable
+data class AdhkarCategory(
+    val id: String,
+    val titleAr: String,
+    val items: List<AdhkarItem>
+)
+
+enum class ReadingTheme(val labelAr: String) {
+    LIGHT("فاتح"),
+    SEPIA("سيبيا"),
+    DARK("ليلي")
+}
+
+enum class CalcMethodOption(val labelAr: String) {
+    EGYPTIAN("الهيئة المصرية العامة للمساحة"),
+    UMM_AL_QURA("أم القرى"),
+    MUSLIM_WORLD_LEAGUE("رابطة العالم الإسلامي"),
+    KARACHI("جامعة العلوم الإسلامية بكراتشي")
+}
+
+enum class MadhabOption(val labelAr: String) {
+    SHAFI("شافعي / مالكي / حنبلي"),
+    HANAFI("حنفي")
+}
+
+enum class Reciter(
+    val id: String,
+    val nameAr: String,
+    val shortNameAr: String,
+    val everyAyahFolder: String,
+    val styleAr: String
+) {
+    DOSARI(
+        id = "dosari",
+        nameAr = "ياسر الدوسري",
+        shortNameAr = "الدوسري",
+        everyAyahFolder = "Yasser_Ad-Dussary_128kbps",
+        styleAr = "مرتل — 128 kbps"
+    ),
+    HUSARY(
+        id = "husary",
+        nameAr = "محمود خليل الحصري",
+        shortNameAr = "الحصري",
+        everyAyahFolder = "Husary_128kbps",
+        styleAr = "مرتل — 128 kbps"
+    ),
+    MINSHAWI(
+        id = "minshawi",
+        nameAr = "محمد صديق المنشاوي",
+        shortNameAr = "المنشاوي",
+        everyAyahFolder = "Minshawy_Murattal_128kbps",
+        styleAr = "مرتل — 128 kbps"
+    );
+
+    companion object {
+        fun fromId(id: String): Reciter = entries.firstOrNull { it.id == id } ?: HUSARY
+    }
+}
+
+@Serializable
+data class BackupPayload(
+    val schemaVersion: Int = 1,
+    val exportedAtEpochMs: Long,
+    val lastReadPage: Int,
+    val dailyPagesTarget: Int,
+    val khatmahStartDateIso: String,
+    val khatmahTargetDays: Int,
+    val khatmahCurrentPage: Int,
+    val totalKhatmahsCompleted: Int,
+    val readingTheme: String,
+    val keepScreenOn: Boolean,
+    val quranFontScale: Float,
+    val selectedCityId: String,
+    val selectedReciterId: String,
+    val completedDaysIso: List<String>,
+    val bookmarks: List<BackupBookmark>
+)
+
+@Serializable
+data class BackupBookmark(
+    val pageNumber: Int,
+    val surahNumber: Int,
+    val ayahNumber: Int,
+    val note: String,
+    val createdAtEpochMs: Long
+)

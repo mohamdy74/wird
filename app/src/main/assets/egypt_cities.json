@@ -1,0 +1,138 @@
+[
+  {
+    "id": "cairo",
+    "nameAr": "القاهرة",
+    "countryAr": "مصر",
+    "lat": 30.0444,
+    "lng": 31.2357,
+    "timeZoneId": "Africa/Cairo"
+  },
+  {
+    "id": "zagazig",
+    "nameAr": "الزقازيق (الشرقية)",
+    "countryAr": "مصر",
+    "lat": 30.5877,
+    "lng": 31.502,
+    "timeZoneId": "Africa/Cairo"
+  },
+  {
+    "id": "minya_qamh",
+    "nameAr": "منيا القمح (الشرقية)",
+    "countryAr": "مصر",
+    "lat": 30.517,
+    "lng": 31.3484,
+    "timeZoneId": "Africa/Cairo"
+  },
+  {
+    "id": "alexandria",
+    "nameAr": "الإسكندرية",
+    "countryAr": "مصر",
+    "lat": 31.2001,
+    "lng": 29.9187,
+    "timeZoneId": "Africa/Cairo"
+  },
+  {
+    "id": "giza",
+    "nameAr": "الجيزة",
+    "countryAr": "مصر",
+    "lat": 30.0131,
+    "lng": 31.2089,
+    "timeZoneId": "Africa/Cairo"
+  },
+  {
+    "id": "mansoura",
+    "nameAr": "المنصورة",
+    "countryAr": "مصر",
+    "lat": 31.0409,
+    "lng": 31.3785,
+    "timeZoneId": "Africa/Cairo"
+  },
+  {
+    "id": "tanta",
+    "nameAr": "طنطا",
+    "countryAr": "مصر",
+    "lat": 30.7865,
+    "lng": 31.0004,
+    "timeZoneId": "Africa/Cairo"
+  },
+  {
+    "id": "ismailia",
+    "nameAr": "الإسماعيلية",
+    "countryAr": "مصر",
+    "lat": 30.5965,
+    "lng": 32.2715,
+    "timeZoneId": "Africa/Cairo"
+  },
+  {
+    "id": "port_said",
+    "nameAr": "بورسعيد",
+    "countryAr": "مصر",
+    "lat": 31.2653,
+    "lng": 32.3019,
+    "timeZoneId": "Africa/Cairo"
+  },
+  {
+    "id": "suez",
+    "nameAr": "السويس",
+    "countryAr": "مصر",
+    "lat": 29.9668,
+    "lng": 32.5498,
+    "timeZoneId": "Africa/Cairo"
+  },
+  {
+    "id": "asyut",
+    "nameAr": "أسيوط",
+    "countryAr": "مصر",
+    "lat": 27.1809,
+    "lng": 31.1837,
+    "timeZoneId": "Africa/Cairo"
+  },
+  {
+    "id": "minya",
+    "nameAr": "المنيا",
+    "countryAr": "مصر",
+    "lat": 28.0871,
+    "lng": 30.7618,
+    "timeZoneId": "Africa/Cairo"
+  },
+  {
+    "id": "luxor",
+    "nameAr": "الأقصر",
+    "countryAr": "مصر",
+    "lat": 25.6872,
+    "lng": 32.6396,
+    "timeZoneId": "Africa/Cairo"
+  },
+  {
+    "id": "aswan",
+    "nameAr": "أسوان",
+    "countryAr": "مصر",
+    "lat": 24.0889,
+    "lng": 32.8998,
+    "timeZoneId": "Africa/Cairo"
+  },
+  {
+    "id": "makkah",
+    "nameAr": "مكة المكرمة",
+    "countryAr": "السعودية",
+    "lat": 21.3891,
+    "lng": 39.8579,
+    "timeZoneId": "Asia/Riyadh"
+  },
+  {
+    "id": "madinah",
+    "nameAr": "المدينة المنورة",
+    "countryAr": "السعودية",
+    "lat": 24.5247,
+    "lng": 39.5692,
+    "timeZoneId": "Asia/Riyadh"
+  },
+  {
+    "id": "riyadh",
+    "nameAr": "الرياض",
+    "countryAr": "السعودية",
+    "lat": 24.7136,
+    "lng": 46.6753,
+    "timeZoneId": "Asia/Riyadh"
+  }
+]
